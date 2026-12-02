@@ -46,12 +46,18 @@
             $loginAtLabel = $loginAtRaw
                 ? \Carbon\Carbon::parse($loginAtRaw)->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
                 : now()->timezone('Asia/Jakarta')->format('d M Y');
+            $navRoleLabels = $navUser?->roleLabels() ?: 'User';
+            $navPos = trim((string) ($navUser?->position_name ?? ''));
+            $roleLowerList = $navUser
+                ? array_map(fn (string $r) => mb_strtolower(\App\Models\User::ROLE_LABELS[$r] ?? $r), $navUser->roleList())
+                : [];
+            $showNavPosition = $navPos !== '' && ! in_array(mb_strtolower($navPos), $roleLowerList, true);
         @endphp
         <div class="flex items-center gap-3 pl-2 sm:pl-4 sm:border-l sm:border-white/10">
             <div class="hidden sm:block text-right">
                 <div class="text-[13px] font-semibold text-white leading-tight">{{ $navUser->full_name ?? 'User' }}</div>
                 <div class="text-[10px] font-medium text-slate-400 mt-1">
-                    {{ $navUser?->roleLabels() ?: 'User' }}@if($navUser?->position_name) · {{ $navUser->position_name }}@endif · Login {{ $loginAtLabel }}
+                    {{ $navRoleLabels }}@if($showNavPosition) · {{ $navPos }}@endif · Login {{ $loginAtLabel }}
                 </div>
             </div>
             <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#91aaff] to-[#4c69c1] flex items-center justify-center text-white font-bold text-sm shadow-md" title="{{ $navUser->full_name ?? 'User' }}">

@@ -103,12 +103,22 @@
         $pemesanConfirmed = $order->status !== \App\Models\Order::STATUS_DRAFT;
         $picApproveConfirmed = $order->status !== \App\Models\Order::STATUS_DRAFT && $order->picApproved !== null;
 
+        $orderBranch = $order->branch();
+        $orderBranchLabel = $order->branchLabel();
+
         $purchasingHistory = $order->statusHistories
             ->where('status', \App\Models\Order::STATUS_WAITING_FINANCE)
             ->sortByDesc('id')
             ->first();
         $purchasingSigner = $purchasingHistory?->changer ?? $order->gudangCheckedBy;
-        $purchasingSignerName = $purchasingSigner?->full_name ?? 'Tim Purchasing';
+        if ($purchasingSigner) {
+            $purchasingSignerName = $purchasingSigner->full_name;
+        } else {
+            $branchPurchasingUsers = \App\Models\User::query()->withRole('purchase')->inBranch($orderBranch)->orderBy('full_name')->get(['id', 'full_name']);
+            $purchasingSignerName = $branchPurchasingUsers->count() === 1
+                ? $branchPurchasingUsers->first()->full_name
+                : "Tim Purchasing ({$orderBranchLabel})";
+        }
         $purchasingSignedAt = $purchasingHistory?->created_at
             ? $purchasingHistory->created_at->timezone('Asia/Jakarta')
             : ($order->gudang_approved_at ? \Carbon\Carbon::parse($order->gudang_approved_at)->timezone('Asia/Jakarta') : null);
@@ -119,7 +129,14 @@
             ->sortByDesc('id')
             ->first();
         $financeSigner = $financeHistory?->changer;
-        $financeSignerName = $financeSigner?->full_name ?? 'Tim Keuangan';
+        if ($financeSigner) {
+            $financeSignerName = $financeSigner->full_name;
+        } else {
+            $branchFinanceUsers = \App\Models\User::query()->withRole('keuangan')->inBranch($orderBranch)->orderBy('full_name')->get(['id', 'full_name']);
+            $financeSignerName = $branchFinanceUsers->count() === 1
+                ? $branchFinanceUsers->first()->full_name
+                : "Tim Keuangan ({$orderBranchLabel})";
+        }
         $financeSignedAt = $financeHistory?->created_at
             ? $financeHistory->created_at->timezone('Asia/Jakarta')
             : null;

@@ -921,8 +921,8 @@ class InventoryStockTest extends TestCase
     public function test_custom_item_records_category_and_warehouse_after_serah_terima(): void
     {
         $pic = User::factory()->role('pic')->create();
-        $purchase = User::factory()->role('purchase')->create();
-        $gudang = User::factory()->role('gudang')->create();
+        $purchase = User::factory()->role('purchase')->branch('jakarta')->create();
+        $gudang = User::factory()->role('gudang')->branch('jakarta')->create();
 
         $custom = CustomItem::create([
             'name' => 'Mikrotik RB4011',

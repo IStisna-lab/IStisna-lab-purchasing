@@ -86,19 +86,25 @@ class SerahTerimaController extends Controller
         OrderNotification::markOrderReadForUser($order->id, Auth::id());
 
         $employees = $this->signatoryOptions();
+        $branch = $order->branch();
 
-        // Default: penyerah dari user Purchasing yang mengecek (fallback Purchasing pertama -> Admin -> employee pertama),
-        // penerima dari Gudang (fallback user login -> employee pertama).
+        // Default sesuai cabang tujuan order:
+        // Penyerah dari Purchasing yang mengecek -> Purchasing cabang order -> Purchasing mana pun -> Admin -> employee pertama.
+        // Penerima dari Gudang cabang order -> Gudang mana pun -> user login -> employee pertama.
         $defaultPenyerah = ($order->purchasing_checked_by ? $employees->firstWhere('id', $order->purchasing_checked_by)?->id : null)
+            ?? $employees->first(fn (User $emp) => $emp->hasRole('purchase') && $emp->branch() === $branch)?->id
             ?? $employees->first(fn (User $emp) => $emp->hasRole('purchase'))?->id
             ?? $employees->first(fn (User $emp) => $emp->hasRole('admin'))?->id
             ?? $employees->first()?->id;
-        $defaultPenerima = $employees->first(fn (User $emp) => $emp->hasRole('gudang'))?->id
+        $defaultPenerima = $employees->first(fn (User $emp) => $emp->hasRole('gudang') && $emp->branch() === $branch)?->id
+            ?? $employees->first(fn (User $emp) => $emp->hasRole('gudang'))?->id
             ?? $employees->firstWhere('id', Auth::id())?->id
             ?? $employees->first()?->id;
 
         $warehouses = $inventory->warehouses();
-        $defaultWarehouse = (string) ($order->inventory_warehouse_id ?: config('inventory.default_warehouse', 'bandung'));
+        $defaultWarehouse = (string) ($order->inventory_warehouse_id ?: (
+            array_key_exists($branch, $warehouses) ? $branch : config('inventory.default_warehouse', 'bandung')
+        ));
         $inventoryEnabled = $inventory->enabled();
         $inventoryCategories = $inventory->categories();
         $newInventoryItems = $inventoryEnabled ? $inventory->newItemsForSync($order) : [];
@@ -148,6 +154,10 @@ class SerahTerimaController extends Controller
         }
 
         $order = Order::with('items')->findOrFail($id);
+
+        if (! $this->canPerformActionFor($order)) {
+            return redirect('/serah-terima')->with('error', "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat diserahterimakan oleh Purchasing cabang {$order->branchLabel()}.");
+        }
 
         if (! $this->canView($order)) {
             return redirect('/serah-terima')->with('error', 'Akses ditolak: Anda tidak memiliki akses ke order ini.');
@@ -248,6 +258,10 @@ class SerahTerimaController extends Controller
         }
 
         $order = Order::with('items')->findOrFail($id);
+
+        if (! $this->canPerformActionFor($order)) {
+            return redirect('/serah-terima')->with('error', "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat disinkronkan oleh Purchasing cabang {$order->branchLabel()}.");
+        }
 
         if (! $this->canView($order)) {
             return redirect('/serah-terima')->with('error', 'Akses ditolak: Anda tidak memiliki akses ke order ini.');
@@ -354,6 +368,17 @@ class SerahTerimaController extends Controller
         return Auth::user()->hasAnyRole(self::ACTION_ROLES);
     }
 
+    /** Validasi hak aksi serah terima sesuai cabang tujuan order. */
+    private function canPerformActionFor(Order $order): bool
+    {
+        $user = Auth::user();
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        return $user->hasRole('purchase') && $user->matchesBranch($order->branch());
+    }
+
     /**
      * PIC hanya boleh melihat order miliknya sendiri; Gudang melihat seluruh order.
      */
@@ -379,11 +404,11 @@ class SerahTerimaController extends Controller
     private function signatoryOptions(): Collection
     {
         $users = Cache::remember(User::SIGNATORY_CACHE_KEY, 3600, function () {
-            return User::with('userRoles')->orderBy('full_name')->get(['id', 'full_name', 'role']);
+            return User::with('userRoles')->orderBy('full_name')->get(['id', 'full_name', 'company_id', 'company_name', 'role']);
         });
 
         if (! $users instanceof Collection || $users->isEmpty()) {
-            $users = User::with('userRoles')->orderBy('full_name')->get(['id', 'full_name', 'role']);
+            $users = User::with('userRoles')->orderBy('full_name')->get(['id', 'full_name', 'company_id', 'company_name', 'role']);
         }
 
         return $users;

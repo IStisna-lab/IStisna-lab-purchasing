@@ -1061,7 +1061,11 @@ class OrderWorkflowController extends Controller
     {
         $order = Order::findOrFail($id);
         if (! Auth::user()->can('managePurchasing', $order)) {
-            return redirect('/order')->with('error', 'Akses ditolak: Hanya bagian Purchase yang dapat menyetujui order.');
+            $msg = Auth::user()->hasRole('purchase')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat disetujui oleh Purchasing cabang {$order->branchLabel()}."
+                : 'Akses ditolak: Hanya bagian Purchase yang dapat menyetujui order.';
+
+            return redirect('/order')->with('error', $msg);
         }
 
         if (! in_array($order->status, [Order::STATUS_WAITING_PURCHASING, Order::STATUS_WAITING_PURCHASING_FINAL])) {
@@ -1165,11 +1169,15 @@ class OrderWorkflowController extends Controller
 
         $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
         if ($result[0]) {
-            $recipients = User::withAnyRole(['purchase', 'admin'])->pluck('id')->all();
-            if ($order->ordered_by) {
-                $recipients[] = $order->ordered_by;
-            }
-            OrderNotification::notifyUsers($recipients, [
+            OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
+                'order_id' => $order->id,
+                'type' => 'order_done',
+                'title' => "Order Selesai ({$order->no_order})",
+                'message' => "{$actorName} menyelesaikan order {$order->no_order}. Barang siap dicek kondisinya.",
+                'url' => "/cek-barang/{$order->id}",
+                'actor_name' => $actorName,
+            ], Auth::id());
+            OrderNotification::notifyOrderOwner($order, [
                 'order_id' => $order->id,
                 'type' => 'order_done',
                 'title' => "Order Selesai ({$order->no_order})",
@@ -1178,17 +1186,20 @@ class OrderWorkflowController extends Controller
                 'actor_name' => $actorName,
             ], Auth::id());
         } else {
-            OrderNotification::notifyRoles(['keuangan', 'admin'], [
+            OrderNotification::notifyRolesForOrder($order, ['keuangan', 'admin'], [
                 'order_id' => $order->id,
                 'type' => 'waiting_finance',
                 'title' => "Menunggu Keuangan ({$order->no_order})",
-                'message' => "{$actorName} mengirim order {$order->no_order} untuk persetujuan Keuangan.",
+                'message' => "{$actorName} mengirim order {$order->no_order} untuk persetujuan Keuangan {$order->branchLabel()}.",
                 'url' => "/order/{$order->id}/show",
                 'actor_name' => $actorName,
             ], Auth::id());
 
             $ownerAlreadyNotified = $order->ordered_by
-                && User::whereKey($order->ordered_by)->withAnyRole(['keuangan', 'admin'])->exists();
+                && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                    $q->withRole('admin')
+                        ->orWhere(fn ($sub) => $sub->withRole('keuangan')->inBranch($order->branch()));
+                })->exists();
 
             if (! $ownerAlreadyNotified) {
                 OrderNotification::notifyOrderOwner($order, [
@@ -1211,7 +1222,11 @@ class OrderWorkflowController extends Controller
     {
         $order = Order::findOrFail($id);
         if (! Auth::user()->can('managePurchasing', $order)) {
-            return redirect('/order')->with('error', 'Akses ditolak: Hanya bagian Purchase yang dapat menolak order.');
+            $msg = Auth::user()->hasRole('purchase')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat ditolak oleh Purchasing cabang {$order->branchLabel()}."
+                : 'Akses ditolak: Hanya bagian Purchase yang dapat menolak order.';
+
+            return redirect('/order')->with('error', $msg);
         }
 
         $validated = $request->validate([
@@ -1265,7 +1280,11 @@ class OrderWorkflowController extends Controller
     {
         $order = Order::findOrFail($id);
         if (! Auth::user()->can('managePurchasing', $order)) {
-            return redirect('/order')->with('error', 'Akses ditolak.');
+            $msg = Auth::user()->hasRole('purchase')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat dikirim oleh Purchasing cabang {$order->branchLabel()}."
+                : 'Akses ditolak.';
+
+            return redirect('/order')->with('error', $msg);
         }
 
         if ($order->status !== Order::STATUS_WAITING_PURCHASING) {
@@ -1313,11 +1332,11 @@ class OrderWorkflowController extends Controller
         }
 
         $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
-        OrderNotification::notifyRoles(['keuangan', 'admin'], [
+        OrderNotification::notifyRolesForOrder($order, ['keuangan', 'admin'], [
             'order_id' => $order->id,
             'type' => 'waiting_finance',
             'title' => "Menunggu Keuangan ({$order->no_order})",
-            'message' => "{$actorName} mengirim order {$order->no_order} untuk persetujuan Keuangan.",
+            'message' => "{$actorName} mengirim order {$order->no_order} untuk persetujuan Keuangan {$order->branchLabel()}.",
             'url' => "/order/{$order->id}/show",
             'actor_name' => $actorName,
         ], Auth::id());
@@ -1329,7 +1348,11 @@ class OrderWorkflowController extends Controller
     {
         $order = Order::findOrFail($id);
         if (! Auth::user()->can('manageFinance', $order)) {
-            return redirect('/order')->with('error', 'Akses ditolak: Hanya bagian Keuangan yang dapat menyetujui order.');
+            $msg = Auth::user()->hasRole('keuangan')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat disetujui oleh Keuangan cabang {$order->branchLabel()}."
+                : 'Akses ditolak: Hanya bagian Keuangan yang dapat menyetujui order.';
+
+            return redirect('/order')->with('error', $msg);
         }
 
         if ($order->status !== Order::STATUS_WAITING_FINANCE) {
@@ -1361,7 +1384,7 @@ class OrderWorkflowController extends Controller
         }
 
         $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Keuangan';
-        OrderNotification::notifyRoles(['purchase', 'admin'], [
+        OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
             'order_id' => $order->id,
             'type' => 'order_done',
             'title' => "Siap Cek Kondisi ({$order->no_order})",
@@ -1371,7 +1394,10 @@ class OrderWorkflowController extends Controller
         ], Auth::id());
 
         $ownerAlreadyNotified = $order->ordered_by
-            && User::whereKey($order->ordered_by)->withAnyRole(['purchase', 'admin'])->exists();
+            && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                $q->withRole('admin')
+                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->inBranch($order->branch()));
+            })->exists();
 
         if (! $ownerAlreadyNotified) {
             OrderNotification::notifyOrderOwner($order, [
@@ -1391,7 +1417,11 @@ class OrderWorkflowController extends Controller
     {
         $order = Order::findOrFail($id);
         if (! Auth::user()->can('manageFinance', $order)) {
-            return redirect('/order')->with('error', 'Akses ditolak: Hanya bagian Keuangan yang dapat menolak order.');
+            $msg = Auth::user()->hasRole('keuangan')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat ditolak oleh Keuangan cabang {$order->branchLabel()}."
+                : 'Akses ditolak: Hanya bagian Keuangan yang dapat menolak order.';
+
+            return redirect('/order')->with('error', $msg);
         }
 
         $validated = $request->validate([
@@ -1430,17 +1460,20 @@ class OrderWorkflowController extends Controller
         }
 
         $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Keuangan';
-        OrderNotification::notifyRoles(['purchase', 'admin'], [
+        OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
             'order_id' => $order->id,
             'type' => 'order_rejected',
             'title' => "Revisi dari Keuangan ({$order->no_order})",
-            'message' => "{$note} — Order dikembalikan ke Purchasing untuk diedit ulang.",
+            'message' => "{$note} — Order dikembalikan ke Purchasing {$order->branchLabel()} untuk diedit ulang.",
             'url' => "/order/{$order->id}/show",
             'actor_name' => $actorName,
         ], Auth::id());
 
         $ownerAlreadyNotified = $order->ordered_by
-            && User::whereKey($order->ordered_by)->withAnyRole(['purchase', 'admin'])->exists();
+            && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                $q->withRole('admin')
+                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->inBranch($order->branch()));
+            })->exists();
 
         if (! $ownerAlreadyNotified) {
             OrderNotification::notifyOrderOwner($order, [

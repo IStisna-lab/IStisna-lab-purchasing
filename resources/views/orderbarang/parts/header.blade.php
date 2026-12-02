@@ -53,7 +53,8 @@
                 <div class="flex items-center gap-2 flex-wrap">
                     @if ($isReadOnly && isset($order))
                         @php
-                            $canOpenCek = (bool) $authUser?->hasAnyRole(['admin', 'purchase'])
+                            $canOpenCek = (bool) $authUser?->hasRole('admin')
+                                || ($authUser?->hasRole('purchase') && $authUser->matchesBranch($order->branch()))
                                 || ($authUser?->hasRole('pic') && $order->ordered_by === auth()->id());
                             $canOpenSerahTerima = $canOpenCek;
                             $isOrderReadyForCek = in_array($order->status, [\App\Models\Order::STATUS_DONE, \App\Models\Order::STATUS_ARRIVED], true);

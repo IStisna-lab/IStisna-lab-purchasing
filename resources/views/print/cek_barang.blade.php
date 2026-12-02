@@ -178,6 +178,8 @@
         $purchasingAt = $order->purchasing_checked_at ? \Carbon\Carbon::parse($order->purchasing_checked_at)->timezone('Asia/Jakarta') : null;
         $pemesanTtd = $pemesanAt ? $order->pemesanCheckedBy?->ttdUrl() : null;
         $purchasingTtd = $purchasingAt ? $order->purchasingCheckedBy?->ttdUrl() : null;
+        $cekBranchPur = \App\Models\User::query()->withRole('purchase')->inBranch($order->branch())->orderBy('full_name')->get(['id', 'full_name']);
+        $cekPurFallback = $cekBranchPur->count() === 1 ? $cekBranchPur->first()->full_name : ('Tim Purchasing (' . $order->branchLabel() . ')');
     @endphp
     <div class="section-heading">Tanda Tangan</div>
     <div class="signatures signatures-2" style="margin-top: 10px;">
@@ -202,7 +204,7 @@
                     <img src="{{ $purchasingTtd }}" alt="TTD Purchasing" class="sig-img" onerror="this.style.display='none'">
                 @endif
             </div>
-            <div class="sig-line">{{ $order->purchasingCheckedBy->full_name ?? 'Belum Dicek' }}</div>
+            <div class="sig-line">{{ $order->purchasingCheckedBy->full_name ?? $cekPurFallback }}</div>
             @if ($purchasingAt)
                 <div class="sig-sub">
                     Tanggal: {{ $purchasingAt->format('d/m/Y') }} · Waktu: {{ $purchasingAt->format('H:i') }} WIB

@@ -1399,6 +1399,6 @@ class OrderWorkflowTest extends TestCase
             ->assertDontSee('Grand Total Estimasi')
             ->assertSee('Grand Total Harga Real')
             ->assertSee('Keuangan')
-            ->assertSee('Tim Keuangan');
+            ->assertSee($keuangan->full_name);
     }
 }

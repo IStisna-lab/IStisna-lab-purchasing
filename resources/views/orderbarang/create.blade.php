@@ -56,7 +56,10 @@
         $userRole = $authUser ? $authUser->primaryRole() : '';
         $canEdit = !$isReadOnly && (bool) $authUser?->hasAnyRole(['admin', 'pic', 'purchase']);
         $canEditView = $isReadOnly && isset($canEditView) && $canEditView;
-        $gudangMode = $isReadOnly && isset($order) && $order->status === \App\Models\Order::STATUS_WAITING_PURCHASING && (int) $order->is_purchasing_approved === 0 && (bool) $authUser?->hasAnyRole(['purchase', 'admin']);
+        $orderBranch = isset($order) ? $order->branch() : 'bandung';
+        $orderBranchLabel = isset($order) ? $order->branchLabel() : 'Bandung';
+        $matchesOrderBranch = ! isset($order) || (bool) $authUser?->matchesBranch($orderBranch);
+        $gudangMode = $isReadOnly && isset($order) && $order->status === \App\Models\Order::STATUS_WAITING_PURCHASING && (int) $order->is_purchasing_approved === 0 && (bool) $authUser?->hasAnyRole(['purchase', 'admin']) && $matchesOrderBranch;
         $hideEstimasi = $isReadOnly && isset($order) && (
             ($authUser?->hasRole('keuangan') && ! $authUser?->hasAnyRole(['admin', 'purchase']))
             || (int) $order->is_purchasing_approved === 1
@@ -68,10 +71,10 @@
             ], true)
         );
 
-        // Hak aksi workflow (Setuju/Tolak/Kirim): hanya di halaman detail (read-only).
+        // Hak aksi workflow (Setuju/Tolak/Kirim): hanya di halaman detail (read-only) dan sesuai cabang order.
         $canActGudang   = false;
-        $canActPurchase = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('purchase') && in_array($order->status, [\App\Models\Order::STATUS_WAITING_PURCHASING, \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL], true);
-        $canActFinance  = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('keuangan') && $order->status === \App\Models\Order::STATUS_WAITING_FINANCE && $order->is_finance_approved == 0;
+        $canActPurchase = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('purchase') && $matchesOrderBranch && in_array($order->status, [\App\Models\Order::STATUS_WAITING_PURCHASING, \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL], true);
+        $canActFinance  = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('keuangan') && $matchesOrderBranch && $order->status === \App\Models\Order::STATUS_WAITING_FINANCE && $order->is_finance_approved == 0;
 
         // PIC/Admin bisa kirim order ke Gudang hanya dari halaman detail (Draft saja; Ditolak harus edit dulu)
         $canKirimGudang = $isReadOnly && isset($order) && (bool) $authUser?->hasAnyRole(['admin', 'pic']) && $order->status === \App\Models\Order::STATUS_DRAFT;
@@ -159,9 +162,16 @@
                     ['num' => 3, 'label' => 'Keuangan', 'state' => $step3State],
                     ['num' => 4, 'label' => $st === \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL ? 'Purchasing (Final)' : 'Cek Barang', 'state' => $step4State],
                 ];
-                $canOpenCekBanner = (bool) $authUser?->hasAnyRole(['admin', 'purchase'])
+                $canOpenCekBanner = (bool) $authUser?->hasRole('admin')
+                    || ($authUser?->hasRole('purchase') && $matchesOrderBranch)
                     || ($authUser?->hasRole('pic') && $order->ordered_by === auth()->id());
             @endphp
+            @if (! $matchesOrderBranch && $authUser?->hasAnyRole(['purchase', 'keuangan', 'gudang']))
+                <div class="mb-4 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3 flex items-center gap-3 text-xs text-slate-600 shadow-2xs">
+                    <span class="material-symbols-outlined text-[18px] text-slate-500">location_on</span>
+                    <span>Order tujuan <strong>{{ $order->deliver_to ?: $orderBranchLabel }}</strong> diproses oleh tim cabang <strong>{{ $orderBranchLabel }}</strong> (Anda sedang melihat dalam mode baca).</span>
+                </div>
+            @endif
             <div class="mb-6 bg-white rounded-2xl border border-slate-200/80 shadow-xs px-5 py-3.5">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     @foreach ($workflowSteps as $step)

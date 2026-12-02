@@ -82,6 +82,16 @@
                                             class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
                                     </div>
                                     <div>
+                                        <label for="add-user-branch" class="block text-sm font-medium text-gray-700 mb-1">
+                                            Cabang / Perusahaan
+                                        </label>
+                                        <select id="add-user-branch" name="branch"
+                                            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                                            <option value="bandung" @selected(old('branch', 'bandung') === 'bandung')>Bandung (PT. Techno Multi Utama)</option>
+                                            <option value="jakarta" @selected(old('branch') === 'jakarta')>Jakarta (Selain PT. Techno Multi Utama)</option>
+                                        </select>
+                                    </div>
+                                    <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-1.5">
                                             Role <span class="text-red-500">*</span>
                                             <span class="text-[11px] text-gray-400 font-normal">(Bisa pilih lebih dari satu)</span>
@@ -125,6 +135,7 @@
                                 <th class="font-semibold rounded-tl-lg p-3">No</th>
                                 <th class="p-3 font-semibold text-left">Nama Lengkap</th>
                                 <th class="p-3 font-semibold">NIK</th>
+                                <th class="p-3 font-semibold">Cabang</th>
                                 <th class="p-3 font-semibold">Role</th>
                                 @if (auth()->user()?->hasRole('admin'))
                                     <th class="p-3 font-semibold rounded-tr-lg text-center">Aksi</th>
@@ -142,6 +153,13 @@
                                         @endif
                                     </td>
                                     <td class="p-3 text-gray-500 font-mono text-xs">{{ $item->id_number }}</td>
+                                    <td class="p-3">
+                                        @php $isBandungUser = $item->branch() === 'bandung'; @endphp
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $isBandungUser ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-cyan-50 text-cyan-700 border-cyan-200' }}"
+                                            title="{{ $item->company_name ?: ($isBandungUser ? 'PT. Techno Multi Utama' : 'Cabang Jakarta') }}">
+                                            {{ $item->branchLabel() }}
+                                        </span>
+                                    </td>
                                     <td class="p-3">
                                         <div class="flex flex-wrap items-center justify-center gap-1">
                                             @foreach ($item->roleList() as $roleItem)
@@ -176,7 +194,7 @@
 
                             @if ($users->isEmpty())
                                 <tr>
-                                    <td colspan="5" class="p-4 text-center text-gray-500">Belum ada data.</td>
+                                    <td colspan="6" class="p-4 text-center text-gray-500">Belum ada data.</td>
                                 </tr>
                             @endif
                         </tbody>

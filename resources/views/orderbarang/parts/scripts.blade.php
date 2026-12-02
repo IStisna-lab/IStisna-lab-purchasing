@@ -144,7 +144,7 @@
         var gudangMode = {{ $gudangMode ? 'true' : 'false' }};
         var hideEstimasi = {{ ($hideEstimasi ?? false) ? 'true' : 'false' }};
         var gudangEditItemEnabled = {{ config('features.gudang_edit_item', false) ? 'true' : 'false' }};
-        var canInputDeal = {{ (auth()->user()?->hasAnyRole(['purchase', 'admin']) && ($isReadOnly ?? false) && isset($order) && in_array($order->status, \App\Models\Order::DEAL_EDITABLE_STATUSES, true) && (int) $order->is_purchasing_approved === 0) ? 'true' : 'false' }};
+        var canInputDeal = {{ (($matchesOrderBranch ?? true) && auth()->user()?->hasAnyRole(['purchase', 'admin']) && ($isReadOnly ?? false) && isset($order) && in_array($order->status, \App\Models\Order::DEAL_EDITABLE_STATUSES, true) && (int) $order->is_purchasing_approved === 0) ? 'true' : 'false' }};
         var rejectItemId = null;
         var rejectRowTd = null;
 
@@ -627,7 +627,7 @@
         }
 
         // ===== STOK DARI APLIKASI INVENTORY (read-only) =====
-        var ORDER_DELIVER_TO = @json(isset($order) ? ($order->deliver_to ?? '') : '');
+        var ORDER_DELIVER_TO = @json(isset($order) ? $order->branch() : '');
 
         async function fetchInventoryStock(name, fresh, warehouseId) {
             if (!name || name === '-') return null;

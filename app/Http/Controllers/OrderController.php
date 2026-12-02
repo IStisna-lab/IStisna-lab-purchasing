@@ -285,7 +285,7 @@ class OrderController extends Controller
 
         $cekBlocks = Order::CEK_BLOCK_CONFIG;
         $editableBlocks = array_values(array_filter(
-            $this->cekRoleBlocksFor($user),
+            $this->cekRoleBlocksFor($user, $order),
             fn (string $block) => ! $order->hasChecked($block)
         ));
         OrderNotification::markOrderReadForUser($order->id, $user->id);
@@ -321,9 +321,7 @@ class OrderController extends Controller
     public function saveCekBarang(Request $request, $id)
     {
         $user = Auth::user();
-        $blocks = $this->cekRoleBlocksFor($user);
-
-        if ($blocks === []) {
+        if ($this->cekRoleBlocksFor($user) === []) {
             return redirect('/order')->with('error', 'Akses ditolak: Hanya Admin, PIC dan Purchasing yang dapat menyimpan hasil cek.');
         }
 
@@ -331,6 +329,15 @@ class OrderController extends Controller
 
         if ($user->hasRole('pic') && ! $user->hasAnyRole(['admin', 'purchase']) && $order->ordered_by !== $user->id) {
             return redirect('/cek-barang')->with('error', 'Akses ditolak: Anda hanya dapat mengecek order Anda sendiri.');
+        }
+
+        $blocks = $this->cekRoleBlocksFor($user, $order);
+        if ($blocks === []) {
+            $branchMsg = $user->hasRole('purchase')
+                ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat dicek oleh Purchasing cabang {$order->branchLabel()}."
+                : 'Akses ditolak: Anda hanya dapat mengecek order Anda sendiri.';
+
+            return redirect('/cek-barang')->with('error', $branchMsg);
         }
 
         if (! in_array($order->status, [Order::STATUS_ARRIVED, Order::STATUS_DONE], true)) {
@@ -453,7 +460,7 @@ class OrderController extends Controller
 
         if ($becameFullyChecked) {
             $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Sistem';
-            OrderNotification::notifyRoles(['purchase', 'admin'], [
+            OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
                 'order_id' => $order->id,
                 'type' => 'arrival_checked',
                 'title' => "Cek Kondisi Lengkap ({$order->no_order})",
@@ -463,7 +470,10 @@ class OrderController extends Controller
             ], Auth::id());
 
             $ownerAlreadyNotified = $order->ordered_by
-                && User::whereKey($order->ordered_by)->withAnyRole(['purchase', 'admin'])->exists();
+                && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                    $q->withRole('admin')
+                        ->orWhere(fn ($sub) => $sub->withRole('purchase')->inBranch($order->branch()));
+                })->exists();
 
             if (! $ownerAlreadyNotified) {
                 OrderNotification::notifyOrderOwner($order, [
@@ -517,7 +527,11 @@ class OrderController extends Controller
             }
 
             if ($user->hasRole('purchase')) {
-                return redirect('/order')->with('error', 'Akses ditolak: Order hanya dapat diedit oleh Purchasing saat status Menunggu Purchasing sebelum disetujui.');
+                $msg = ! $user->matchesBranch($order->branch())
+                    ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat diedit oleh Purchasing cabang {$order->branchLabel()}."
+                    : 'Akses ditolak: Order hanya dapat diedit oleh Purchasing saat status Menunggu Purchasing sebelum disetujui.';
+
+                return redirect('/order')->with('error', $msg);
             }
 
             if (! in_array($order->status, Order::EDITABLE_STATUSES, true)) {
@@ -659,11 +673,11 @@ class OrderController extends Controller
 
         if ($order->status === Order::STATUS_WAITING_PURCHASING) {
             $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'PIC';
-            OrderNotification::notifyRoles(['purchase', 'admin'], [
+            OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
                 'order_id' => $order->id,
                 'type' => 'order_submitted',
                 'title' => "Order Baru {$order->no_order}",
-                'message' => "{$actorName} mengirim order baru ({$order->project_name}) untuk diproses Purchasing.",
+                'message' => "{$actorName} mengirim order baru ({$order->project_name}) untuk diproses Purchasing {$order->branchLabel()}.",
                 'url' => "/order/{$order->id}/show",
                 'actor_name' => $actorName,
             ], Auth::id());
@@ -687,7 +701,11 @@ class OrderController extends Controller
             }
 
             if ($user->hasRole('purchase')) {
-                return redirect('/order')->with('error', 'Akses ditolak: Order hanya dapat diedit oleh Purchasing saat status Menunggu Purchasing sebelum disetujui.');
+                $msg = ! $user->matchesBranch($order->branch())
+                    ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat diedit oleh Purchasing cabang {$order->branchLabel()}."
+                    : 'Akses ditolak: Order hanya dapat diedit oleh Purchasing saat status Menunggu Purchasing sebelum disetujui.';
+
+                return redirect('/order')->with('error', $msg);
             }
 
             if (! in_array($order->status, Order::EDITABLE_STATUSES, true)) {
@@ -966,11 +984,11 @@ class OrderController extends Controller
 
         if ($targetStatus === Order::STATUS_WAITING_PURCHASING && ! $keepPurchasingStage) {
             $actorName = $user->full_name ?? $user->name ?? 'PIC';
-            OrderNotification::notifyRoles(['purchase', 'admin'], [
+            OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
                 'order_id' => $order->id,
                 'type' => 'order_submitted',
                 'title' => "Order Diperbarui {$order->no_order}",
-                'message' => "{$actorName} memperbarui order {$order->no_order} dan mengirimkannya ke Purchasing.",
+                'message' => "{$actorName} memperbarui order {$order->no_order} dan mengirimkannya ke Purchasing {$order->branchLabel()}.",
                 'url' => "/order/{$order->id}/show",
                 'actor_name' => $actorName,
             ], Auth::id());
@@ -1051,10 +1069,19 @@ class OrderController extends Controller
     /**
      * @return array<int, string>
      */
-    private function cekRoleBlocksFor(User $user): array
+    private function cekRoleBlocksFor(User $user, ?Order $order = null): array
     {
         $blocks = [];
         foreach ($user->roleList() as $role) {
+            if ($order !== null) {
+                if ($role === 'purchase' && ! $user->matchesBranch($order->branch())) {
+                    continue;
+                }
+                if ($role === 'pic' && ! $user->hasRole('admin') && $order->ordered_by !== $user->id) {
+                    continue;
+                }
+            }
+
             foreach (self::CEK_ROLE_BLOCKS[$role] ?? [] as $block) {
                 $blocks[] = $block;
             }

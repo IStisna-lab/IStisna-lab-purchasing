@@ -38,6 +38,7 @@ class UserController extends Controller
             'id_number' => ['required', 'string', 'max:255', Rule::unique('ar_employee', 'id_number')],
             'full_name' => ['nullable', 'string', 'max:255'],
             'position_name' => ['nullable', 'string', 'max:255'],
+            'branch' => ['nullable', 'string', Rule::in([User::BRANCH_BANDUNG, User::BRANCH_JAKARTA])],
             'roles' => ['required_without:role', 'array', 'min:1'],
             'roles.*' => ['string', Rule::in(User::VALID_ROLES)],
             'role' => ['required_without:roles', 'string', Rule::in(User::VALID_ROLES)],
@@ -83,11 +84,14 @@ class UserController extends Controller
                     ->withErrors(['full_name' => 'Nama lengkap wajib diisi jika NIK tidak ditemukan di API.']);
             }
 
+            $isBandung = ($validated['branch'] ?? User::BRANCH_BANDUNG) === User::BRANCH_BANDUNG;
             $user = User::create([
                 'id' => $this->generateUniqueUserId(),
                 'id_number' => $nik,
                 'full_name' => $inputName,
                 'position_name' => $inputPosition !== '' ? $inputPosition : null,
+                'company_id' => $isBandung ? User::BANDUNG_COMPANY_ID : 'CM001',
+                'company_name' => $isBandung ? 'PT. Techno Multi Utama' : 'PT. Aman Rejeki Indonesia',
                 'is_exit' => 1,
                 'role' => null,
             ]);
@@ -112,6 +116,7 @@ class UserController extends Controller
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'id_number' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('ar_employee', 'id_number')->ignore($user->id, 'id')],
             'position_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'branch' => ['sometimes', 'nullable', 'string', Rule::in([User::BRANCH_BANDUNG, User::BRANCH_JAKARTA])],
         ], [
             'roles.required_without' => 'Minimal satu role wajib dipilih.',
             'roles.min' => 'Minimal satu role wajib dipilih.',
@@ -133,6 +138,11 @@ class UserController extends Controller
         if (array_key_exists('position_name', $validated)) {
             $pos = trim((string) ($validated['position_name'] ?? ''));
             $updates['position_name'] = $pos !== '' ? $pos : null;
+        }
+        if (! empty($validated['branch'])) {
+            $isBandung = $validated['branch'] === User::BRANCH_BANDUNG;
+            $updates['company_id'] = $isBandung ? User::BANDUNG_COMPANY_ID : 'CM001';
+            $updates['company_name'] = $isBandung ? 'PT. Techno Multi Utama' : 'PT. Aman Rejeki Indonesia';
         }
 
         if ($updates !== []) {

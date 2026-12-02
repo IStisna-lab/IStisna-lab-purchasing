@@ -9,7 +9,10 @@
         $noForm = $order->no_order ?? '-';
         $picPemesan = $order->orderer->full_name ?? '-';
         $sudahDiserahterimakan = $order->isHandedOver();
-        $canConfirmSerahTerima = (bool) auth()->user()?->hasAnyRole(['admin', 'purchase']);
+        $canConfirmSerahTerima = (bool) (
+            auth()->user()?->hasRole('admin')
+            || (auth()->user()?->hasRole('purchase') && auth()->user()?->matchesBranch($order->branch()))
+        );
         $syncedWhName = $warehouses[$order->inventory_warehouse_id]
             ?? ($order->inventory_warehouse_id ? 'Gudang ' . ucfirst($order->inventory_warehouse_id) : 'Inventory');
         $rejectedArrivalCount = $order->items->filter(fn ($i) => $i->isRejectedInArrivalCheck())->count();
