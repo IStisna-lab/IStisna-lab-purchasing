@@ -1,10 +1,12 @@
 # Purchasing
 
+[![Tests](https://github.com/IStisna-lab/IStisna-lab-purchasing/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/IStisna-lab/IStisna-lab-purchasing/actions/workflows/tests.yml)
+
 Aplikasi **Purchasing** adalah sistem pengadaan dan form order barang berbasis web yang dibangun menggunakan **Laravel** dan **Tailwind CSS**. 
 
 ## Persyaratan (Requirements)
 Sebelum menjalankan aplikasi, pastikan komputer Anda telah terinstal perangkat lunak berikut:
-1. **PHP** (versi 8.3 atau terbaru, sesuai `composer.json`)
+1. **PHP** (versi 8.4 atau terbaru, sesuai `composer.json` dan `Dockerfile`)
 2. **Composer**
 3. **Node.js** dan **NPM** (Untuk compile asset Tailwind CSS via Vite)
 4. **MySQL** / XAMPP (Untuk database)
@@ -13,8 +15,17 @@ Sebelum menjalankan aplikasi, pastikan komputer Anda telah terinstal perangkat l
 
 Ikuti langkah-langkah di bawah ini untuk menjalankan project di komputer lokal Anda:
 
-### 1. Clone atau Copy Project
-Ekstrak folder project ini ke dalam directory lokal Anda (misal di folder htdocs atau sembarang folder jika menggunakan `php artisan serve`).
+### 1. Clone Project
+```bash
+git clone git@github.com:IStisna-lab/IStisna-lab-purchasing.git
+cd IStisna-lab-purchasing
+```
+Jika SSH belum dikonfigurasi, gunakan HTTPS:
+```bash
+git clone https://github.com/IStisna-lab/IStisna-lab-purchasing.git
+```
+
+Atau ekstrak folder project ke directory lokal (misal `htdocs` bila memakai XAMPP).
 
 ### 2. Install Dependensi PHP (Composer)
 Buka terminal/CMD di dalam folder project, lalu jalankan:
@@ -153,6 +164,31 @@ FLUSH PRIVILEGES;
 - **Export CSV Order:** Tersedia tombol **Export CSV** di halaman `/order` (`GET /order/export`) yang mengikuti filter pencarian, status, dan tab aktif.
 - **Kelola Barang Manual (Admin):** Menu **Master Data → Barang Manual** (`/custom-items`) untuk mengedit atau membersihkan daftar item manual.
 - **Indikator Order Tertahan (SLA):** Dashboard menampilkan daftar order yang menunggu persetujuan lebih dari 3 hari.
+
+## Konfigurasi Tambahan (opsional)
+
+**API Karyawan eksternal** — verifikasi NIK saat login dan sinkronisasi data pegawai. Nonaktif secara default; bila dimatikan, login memakai tabel `ar_employee` lokal (`EMPLOYEE_API_FALLBACK_LOCAL=true`).
+
+```env
+EMPLOYEE_API_ENABLED=false
+EMPLOYEE_API_LOGIN_URL=
+EMPLOYEE_API_LIST_URL=
+EMPLOYEE_API_KEY=
+EMPLOYEE_API_KEY_HEADER=X-API-KEY
+EMPLOYEE_API_FALLBACK_LOCAL=true
+```
+
+**Feature flag** — tombol *Edit Item* oleh Gudang:
+```env
+FEATURE_GUDANG_EDIT_ITEM=false
+```
+
+## Menjalankan Tes
+
+```bash
+php artisan test
+```
+CI menjalankan suite yang sama di GitHub Actions (`.github/workflows/tests.yml`) pada setiap push ke `main` dan setiap pull request.
 
 ---
 
