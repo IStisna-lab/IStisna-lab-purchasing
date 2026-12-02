@@ -9,5 +9,5 @@ return [
     'timeout' => (int) env('EMPLOYEE_API_TIMEOUT', 5),
     'fallback_local' => filter_var(env('EMPLOYEE_API_FALLBACK_LOCAL', true), FILTER_VALIDATE_BOOL),
     'default_role' => (string) env('EMPLOYEE_API_DEFAULT_ROLE', 'pic'),
-    'ttd_base_url' => rtrim((string) env('EMPLOYEE_API_TTD_BASE_URL', 'https://api-checkin.artimu.co.id'), '/'),
+    'ttd_base_url' => rtrim((string) (env('EMPLOYEE_API_TTD_BASE_URL') ?: 'https://api-checkin.artimu.co.id'), '/'),
 ];
