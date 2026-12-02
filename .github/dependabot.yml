@@ -1,0 +1,40 @@
+version: 2
+
+updates:
+  # Dependensi PHP
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      symfony:
+        patterns:
+          - "symfony/*"
+      laravel:
+        patterns:
+          - "laravel/*"
+          - "illuminate/*"
+
+  # Dependensi JavaScript (Vite/Tailwind)
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      frontend:
+        patterns:
+          - "*"
+
+  # Versi GitHub Actions
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(ci)"

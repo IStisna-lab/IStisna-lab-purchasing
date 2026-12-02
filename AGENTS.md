@@ -87,5 +87,5 @@ Laravel order-form (formbarang-rai) — internal order workflow app.
 ## Tests
 - Feature tests in `tests/Feature/`: `AuthenticationTest`, `OrderCrudTest`, `OrderWorkflowTest`, `CekBarangTest`, `SerahTerimaTest`, `ProjectTypeTest`, `SupplierTest`, `UserTest`.
 - Run everything: `php artisan test`
-- CI: `.github/workflows/tests.yml` (PHP 8.3 + SQLite + Vite build).
+- CI: `.github/workflows/tests.yml` (PHP 8.4 + SQLite + Vite build).
 - `UserFactory` matches the `ar_employee` schema (`is_exit = 1`, mengikuti konvensi data aktual).
