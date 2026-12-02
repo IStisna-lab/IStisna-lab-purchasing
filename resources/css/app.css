@@ -1,0 +1,84 @@
+@import 'tailwindcss';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-brand-950: #0b1736;
+    --color-brand-900: #122653;
+    --color-brand-700: #3457a6;
+    --color-brand-500: #5b7cdb;
+    --color-brand-100: #e9efff;
+}
+
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { font-family: 'Inter', sans-serif; background: #f6f8fc; color: #172033; -webkit-font-smoothing: antialiased; }
+button, a, input, select, textarea { transition: all .2s ease; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid rgba(91,124,219,.25); outline-offset: 2px; }
+
+/* Global shell */
+.app-main { background: linear-gradient(180deg, #f8faff 0%, #f4f6fb 100%); }
+main > * { animation: fadeIn .3s ease both; }
+
+/* Navigation */
+.sidebar-scroll::-webkit-scrollbar { width: 5px; }
+.sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.27); border-radius: 99px; }
+.sidebar-item { display:flex; align-items:center; gap:12px; padding:10px 14px; border-radius:12px; color:#a9b5cb; font-weight:500; font-size:13px; transition:all .2s ease; position:relative; text-decoration:none; border:1px solid transparent; }
+.sidebar-item:hover { background:rgba(255,255,255,.07); color:#f8fbff; border-color:rgba(255,255,255,.08); transform:translateX(2px); }
+.sidebar-item.active { background:linear-gradient(110deg,rgba(91,124,219,.24),rgba(91,124,219,.09)); color:#fff; border-color:rgba(137,162,235,.28); box-shadow:inset 0 1px rgba(255,255,255,.05), 0 8px 24px rgba(3,12,38,.12); }
+.sidebar-item.active::before { content:''; position:absolute; left:-1px; top:25%; width:3px; height:50%; background:#91aaff; border-radius:0 5px 5px 0; }
+.icon-badge { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; flex-shrink:0; }
+.sidebar-dropdown-content { max-height:0; overflow:hidden; transition:max-height .3s ease, opacity .3s ease; opacity:0; }
+.sidebar-dropdown-content.open { max-height:200px; opacity:1; }
+.dropdown-chevron { transition:transform .3s ease; }
+.dropdown-chevron.rotated { transform:rotate(180deg); }
+.sidebar-sub-item { display:block; padding:8px 12px 8px 53px; color:#8997b0; font-size:12px; font-weight:500; border-radius:8px; text-decoration:none; }
+.sidebar-sub-item:hover { color:#fff; background:rgba(255,255,255,.05); }
+.sidebar-sub-item.active { color:#dce5ff; background:rgba(91,124,219,.15); }
+.sidebar-separator { height:1px; background:linear-gradient(90deg,transparent,rgba(148,163,184,.18),transparent); margin:6px 12px; }
+
+/* Shared page patterns */
+.page-eyebrow { color:#72809b; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.data-card, .bg-white.rounded-xl.border-gray-200.shadow-sm { border-color:#e5eaf3 !important; box-shadow:0 10px 28px rgba(24,39,75,.045) !important; }
+.data-card:hover { box-shadow:0 14px 34px rgba(24,39,75,.08) !important; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { border-color:#dfe5ef; border-radius:10px; }
+input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus { border-color:#6d8be2 !important; box-shadow:0 0 0 4px rgba(91,124,219,.12) !important; outline:none; }
+table thead tr { background:#162b5d !important; color:#ffffff; }
+table thead th { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:#ffffff !important; }
+table tbody tr { border-color:#edf0f6 !important; }
+table tbody tr:hover { background:#f8faff !important; }
+
+/* Reusable hero and page headings */
+.page-hero { position:relative; overflow:hidden; border-radius:18px; background:linear-gradient(120deg,#122653 0%,#3457a6 66%,#6f8fe5 100%); box-shadow:0 16px 32px rgba(37,66,142,.16); }
+.page-hero::after { content:''; position:absolute; width:250px; height:250px; right:-70px; top:-130px; border-radius:999px; border:28px solid rgba(255,255,255,.08); }
+
+/* Login */
+.login-bg { background-color: #080f2c; background-image: radial-gradient(circle at 15% 15%,#273f85 0,#111e4b 42%,#080f2c 100%); }
+/* Grid dilapis di atas gradasi (jangan timpa background-image milik .login-bg) */
+.login-bg.login-grid {
+    background-image:
+        linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px),
+        radial-gradient(circle at 15% 15%,#273f85 0,#111e4b 42%,#080f2c 100%);
+    background-size: 38px 38px, 38px 38px, 100% 100%;
+}
+
+@keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+@keyframes slideInLeft { from { opacity:0; transform:translateX(-12px); } to { opacity:1; transform:translateX(0); } }
+.sidebar-animate { animation:slideInLeft .3s ease both; }
+.sidebar-animate:nth-child(1){animation-delay:.03s}.sidebar-animate:nth-child(2){animation-delay:.06s}.sidebar-animate:nth-child(3){animation-delay:.09s}.sidebar-animate:nth-child(4){animation-delay:.12s}.sidebar-animate:nth-child(5){animation-delay:.15s}.sidebar-animate:nth-child(6){animation-delay:.18s}.sidebar-animate:nth-child(7){animation-delay:.21s}.sidebar-animate:nth-child(8){animation-delay:.24s}
+/* Turbo meng-clone ulang sidebar (data-turbo-permanent) tiap navigasi, jadi
+   animasi masuk cukup sekali di load pertama saja. */
+html.turbo-navigated .sidebar-animate { animation: none; }
+
+@media (max-width: 767px) {
+    .desktop-sidebar { position:fixed; inset:64px auto 0 0; z-index:40; width:280px; transform:translateX(-100%); transition:transform .25s ease; }
+    .desktop-sidebar.open { transform:translateX(0); }
+    .mobile-overlay { display:block !important; }
+    .app-main { padding:20px 16px !important; }
+}
+@media (min-width: 768px) { .mobile-overlay { display:none !important; } }
