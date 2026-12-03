@@ -21,7 +21,7 @@ class OrderWorkflowController extends Controller
 {
     private function gudangAccess(Request $request, Order $order): bool
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if ($user->can('manageGudang', $order)) {
             return true;
         }
@@ -39,14 +39,14 @@ class OrderWorkflowController extends Controller
 
     private function gudangDeniedMessage(Order $order, string $defaultMessage): string
     {
-        return Auth::user()->hasRole('purchase')
+        return $this->currentUser()->hasRole('purchase')
             ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat diproses oleh Purchasing cabang {$order->branchLabel()}."
             : $defaultMessage;
     }
 
     public function submitToGudang($id)
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         $order = Order::findOrFail($id);
 
         if (! $user->can('submitToGudang', $order)) {
@@ -58,7 +58,7 @@ class OrderWorkflowController extends Controller
         }
 
         if ($order->status !== Order::STATUS_DRAFT) {
-            return redirect()->back()->with('error', 'Order hanya dapat dikirim ke Purchasing dari status Draft. Edit order terlebih dahulu jika ingin mengirim ulang.');
+            return redirect()->back()->with('error', 'Order hanya dapat dikirim ke PIC Approval dari status Draft. Edit order terlebih dahulu jika ingin mengirim ulang.');
         }
 
         $changed = DB::transaction(function () use ($id) {
@@ -69,7 +69,7 @@ class OrderWorkflowController extends Controller
             }
 
             $order->update([
-                'status' => Order::STATUS_WAITING_PURCHASING,
+                'status' => Order::STATUS_WAITING_PIC_APPROVAL,
                 'is_gudang_approved' => 0,
                 'gudang_approval_note' => null,
                 'gudang_approved_by' => null,
@@ -87,9 +87,9 @@ class OrderWorkflowController extends Controller
 
             OrderStatusHistory::create([
                 'order_id' => $order->id,
-                'status' => Order::STATUS_WAITING_PURCHASING,
+                'status' => Order::STATUS_WAITING_PIC_APPROVAL,
                 'changed_by' => Auth::id(),
-                'note' => 'Order dikirim ke Purchasing',
+                'note' => 'Order dikirim ke PIC Approval',
             ]);
 
             return true;
@@ -99,17 +99,122 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'PIC';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'PIC';
+        $picApproved = $order->picApproved;
+
+        // Notifikasi ke PIC Approved yang bersangkutan (bukan ke Purchasing).
+        if ($picApproved) {
+            OrderNotification::notifyUsers([$picApproved->id], [
+                'order_id' => $order->id,
+                'type' => 'waiting_pic_approval',
+                'title' => "Order Menunggu Persetujuan PIC ({$order->no_order})",
+                'message' => "{$actorName} telah mengirim order {$order->no_order} ({$order->project_name}) untuk disetujui oleh PIC Approval ({$picApproved->full_name}).",
+                'url' => "/order/{$order->id}/show",
+                'actor_name' => $actorName,
+            ]);
+        }
+
+        return redirect('/order')->with('success', "Order {$order->no_order} dikirim ke PIC Approval");
+    }
+
+    public function picApprove($id)
+    {
+        $user = $this->currentUser();
+        $order = Order::findOrFail($id);
+
+        if ($order->status !== Order::STATUS_WAITING_PIC_APPROVAL) {
+            return redirect()->back()->with('error', 'Order tidak dalam status Menunggu PIC Approval.');
+        }
+
+        if (! $user->hasRole('admin') && $order->pic_approved !== $user->id) {
+            return redirect('/order')->with('error', 'Akses ditolak: Hanya PIC Approved yang bersangkutan yang dapat menyetujui order ini.');
+        }
+
+        $changed = DB::transaction(function () use ($id) {
+            $order = Order::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($order->status !== Order::STATUS_WAITING_PIC_APPROVAL) {
+                return false;
+            }
+
+            $order->update([
+                'status' => Order::STATUS_WAITING_PURCHASING,
+            ]);
+
+            OrderStatusHistory::create([
+                'order_id' => $order->id,
+                'status' => Order::STATUS_WAITING_PURCHASING,
+                'changed_by' => Auth::id(),
+                'note' => 'PIC Approval menyetujui order, dilanjutkan ke Purchasing',
+            ]);
+
+            return true;
+        });
+
+        if (! $changed) {
+            return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
+        }
+
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'PIC';
         OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
             'order_id' => $order->id,
             'type' => 'order_submitted',
             'title' => "Order Masuk {$order->no_order}",
-            'message' => "{$actorName} mengirim order {$order->no_order} ({$order->project_name}) untuk diproses Purchasing {$order->branchLabel()}.",
+            'message' => "{$actorName} (PIC Approval) menyetujui order {$order->no_order} ({$order->project_name}) dan dilanjutkan ke Purchasing {$order->branchLabel()}.",
             'url' => "/order/{$order->id}/show",
             'actor_name' => $actorName,
         ], Auth::id());
 
-        return redirect('/order')->with('success', "Order {$order->no_order} dikirim ke Purchasing");
+        return redirect('/order')->with('success', "Order {$order->no_order} disetujui PIC Approval dan dikirim ke Purchasing");
+    }
+
+    public function picReject($id)
+    {
+        $user = $this->currentUser();
+        $order = Order::findOrFail($id);
+
+        if ($order->status !== Order::STATUS_WAITING_PIC_APPROVAL) {
+            return redirect()->back()->with('error', 'Order tidak dalam status Menunggu PIC Approval.');
+        }
+
+        if (! $user->hasRole('admin') && $order->pic_approved !== $user->id) {
+            return redirect('/order')->with('error', 'Akses ditolak: Hanya PIC Approved yang bersangkutan yang dapat menolak order ini.');
+        }
+
+        $changed = DB::transaction(function () use ($id) {
+            $order = Order::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($order->status !== Order::STATUS_WAITING_PIC_APPROVAL) {
+                return false;
+            }
+
+            $order->update([
+                'status' => Order::STATUS_REJECTED,
+            ]);
+
+            OrderStatusHistory::create([
+                'order_id' => $order->id,
+                'status' => Order::STATUS_REJECTED,
+                'changed_by' => Auth::id(),
+                'note' => 'PIC Approval menolak order',
+            ]);
+
+            return true;
+        });
+
+        if (! $changed) {
+            return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
+        }
+
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'PIC';
+        OrderNotification::notifyOrderOwner($order, [
+            'order_id' => $order->id,
+            'type' => 'order_rejected',
+            'title' => "Order Ditolak ({$order->no_order})",
+            'message' => "{$actorName} (PIC Approval) menolak order {$order->no_order} ({$order->project_name}).",
+            'url' => "/order/{$order->id}/show",
+            'actor_name' => $actorName,
+        ], $order->ordered_by);
+
+        return redirect('/order')->with('success', "Order {$order->no_order} ditolak oleh PIC Approval");
     }
 
     public function approveItemGudang(Request $request, $id, $itemId)
@@ -186,7 +291,7 @@ class OrderWorkflowController extends Controller
                     'order_id' => $order->id,
                     'order_item_id' => $item->id,
                     'user_id' => Auth::id(),
-                    'user_name' => Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing',
+                    'user_name' => $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing',
                     'item_name' => $item->item_name,
                     'action' => 'penyesuaian_gudang',
                     'old_qty' => $oldQty,
@@ -208,7 +313,7 @@ class OrderWorkflowController extends Controller
         }
 
         if ($isAdjusted) {
-            $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+            $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
             OrderNotification::notifyOrderOwner($order, [
                 'order_id' => $order->id,
                 'type' => 'gudang_adjusted',
@@ -321,7 +426,7 @@ class OrderWorkflowController extends Controller
                 'order_id' => $order->id,
                 'order_item_id' => $item->id,
                 'user_id' => Auth::id(),
-                'user_name' => Auth::user()->full_name ?? Auth::user()->name ?? 'Gudang',
+                'user_name' => $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Gudang',
                 'item_name' => $newItemName,
                 'action' => 'edit_gudang',
                 'old_qty' => $oldQty,
@@ -350,7 +455,7 @@ class OrderWorkflowController extends Controller
             Auth::id()
         );
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
         OrderNotification::notifyOrderOwner($order, [
             'order_id' => $order->id,
             'type' => 'gudang_edited',
@@ -455,7 +560,7 @@ class OrderWorkflowController extends Controller
         $orderRejected = ($result['new_status'] ?? null) === Order::STATUS_REJECTED;
 
         if ($orderRejected) {
-            $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+            $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
             OrderNotification::notifyOrderOwner($order, [
                 'order_id' => $order->id,
                 'type' => 'order_rejected',
@@ -485,9 +590,76 @@ class OrderWorkflowController extends Controller
         return redirect()->back()->with('error', 'Item ditolak oleh Gudang: '.$reason);
     }
 
+    public function undoItemApproval(Request $request, $id, $itemId)
+    {
+        $user = $this->currentUser();
+        $order = Order::findOrFail($id);
+        if (! $user->can('manageHargaDeal', $order)) {
+            $deniedMsg = $this->gudangDeniedMessage($order, 'Akses ditolak: Hanya bagian Purchasing yang dapat membatalkan persetujuan item.');
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $deniedMsg], 403);
+            }
+
+            return redirect('/order')->with('error', $deniedMsg);
+        }
+
+        if (! in_array($order->status, Order::DEAL_EDITABLE_STATUSES, true) || (int) $order->is_purchasing_approved !== 0) {
+            $message = 'Persetujuan item tidak dapat dibatalkan karena order telah disetujui/dikirim ke tahap berikutnya.';
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return redirect('/order')->with('error', $message);
+        }
+
+        $item = OrderItem::where('id', $itemId)->where('order_id', $order->id)->firstOrFail();
+
+        if ((int) $item->is_gudang_approved !== 1) {
+            $message = 'Item ini belum dalam status disetujui.';
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return redirect()->back()->with('error', $message);
+        }
+
+        DB::transaction(function () use ($order, $item) {
+            $item->update([
+                'is_gudang_approved' => 0,
+                'gudang_approved_by' => null,
+                'gudang_approved_at' => null,
+            ]);
+
+            OrderItemHistory::create([
+                'order_id' => $order->id,
+                'order_item_id' => $item->id,
+                'user_id' => Auth::id(),
+                'user_name' => $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing',
+                'item_name' => $item->item_name,
+                'action' => 'undo_approve',
+                'old_qty' => (int) $item->qty,
+                'new_qty' => (int) $item->qty,
+                'stok_gudang' => (int) ($item->stok_gudang ?? 0),
+                'note' => 'Persetujuan item dibatalkan (Undo) oleh Purchasing',
+            ]);
+        });
+
+        $item->refresh()->load('histories.user');
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Persetujuan item berhasil dibatalkan.',
+                'item' => $item,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Persetujuan item berhasil dibatalkan.');
+    }
+
     public function updateHargaDeal(Request $request, $id, $itemId)
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         $order = Order::findOrFail($id);
         if (! $user->can('manageHargaDeal', $order)) {
             $deniedMsg = $this->gudangDeniedMessage($order, 'Akses ditolak: Hanya bagian Purchasing yang dapat mengedit item.');
@@ -783,7 +955,7 @@ class OrderWorkflowController extends Controller
     public function addPurchasingItem(Request $request, $id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('manageGudang', $order)) {
+        if (! $this->currentUser()->can('manageGudang', $order)) {
             $deniedMsg = $this->gudangDeniedMessage($order, 'Akses ditolak: Hanya bagian Purchasing yang dapat menambahkan item.');
             if ($request->ajax() || $request->expectsJson()) {
                 return response()->json(['success' => false, 'message' => $deniedMsg], 403);
@@ -826,7 +998,7 @@ class OrderWorkflowController extends Controller
             throw $e;
         }
 
-        $user = Auth::user();
+        $user = $this->currentUser();
         $itemName = trim((string) $validated['item_name']);
         $supVal = trim((string) ($validated['supplier'] ?? ''));
         if ($supVal === '') {
@@ -972,7 +1144,7 @@ class OrderWorkflowController extends Controller
         }
 
         $newStatus = $result['new_status'];
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
         if ($newStatus !== Order::STATUS_WAITING_PURCHASING) {
             OrderNotification::notifyOrderOwner($order, [
                 'order_id' => $order->id,
@@ -1060,8 +1232,8 @@ class OrderWorkflowController extends Controller
     public function approvePurchasing($id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('managePurchasing', $order)) {
-            $msg = Auth::user()->hasRole('purchase')
+        if (! $this->currentUser()->can('managePurchasing', $order)) {
+            $msg = $this->currentUser()->hasRole('purchase')
                 ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat disetujui oleh Purchasing cabang {$order->branchLabel()}."
                 : 'Akses ditolak: Hanya bagian Purchase yang dapat menyetujui order.';
 
@@ -1167,7 +1339,7 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
         if ($result[0]) {
             OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
                 'order_id' => $order->id,
@@ -1197,8 +1369,9 @@ class OrderWorkflowController extends Controller
 
             $ownerAlreadyNotified = $order->ordered_by
                 && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                    $branch = $order->branch();
                     $q->withRole('admin')
-                        ->orWhere(fn ($sub) => $sub->withRole('keuangan')->inBranch($order->branch()));
+                        ->orWhere(fn ($sub) => $sub->withRole('keuangan')->when($branch !== null, fn ($bq) => $bq->inBranch($branch)));
                 })->exists();
 
             if (! $ownerAlreadyNotified) {
@@ -1221,8 +1394,8 @@ class OrderWorkflowController extends Controller
     public function rejectPurchasing(Request $request, $id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('managePurchasing', $order)) {
-            $msg = Auth::user()->hasRole('purchase')
+        if (! $this->currentUser()->can('managePurchasing', $order)) {
+            $msg = $this->currentUser()->hasRole('purchase')
                 ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat ditolak oleh Purchasing cabang {$order->branchLabel()}."
                 : 'Akses ditolak: Hanya bagian Purchase yang dapat menolak order.';
 
@@ -1263,7 +1436,7 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
         OrderNotification::notifyOrderOwner($order, [
             'order_id' => $order->id,
             'type' => 'order_rejected',
@@ -1279,8 +1452,8 @@ class OrderWorkflowController extends Controller
     public function sendToFinance($id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('managePurchasing', $order)) {
-            $msg = Auth::user()->hasRole('purchase')
+        if (! $this->currentUser()->can('managePurchasing', $order)) {
+            $msg = $this->currentUser()->hasRole('purchase')
                 ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat dikirim oleh Purchasing cabang {$order->branchLabel()}."
                 : 'Akses ditolak.';
 
@@ -1331,7 +1504,7 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Purchasing';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Purchasing';
         OrderNotification::notifyRolesForOrder($order, ['keuangan', 'admin'], [
             'order_id' => $order->id,
             'type' => 'waiting_finance',
@@ -1347,8 +1520,8 @@ class OrderWorkflowController extends Controller
     public function approveFinance($id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('manageFinance', $order)) {
-            $msg = Auth::user()->hasRole('keuangan')
+        if (! $this->currentUser()->can('manageFinance', $order)) {
+            $msg = $this->currentUser()->hasRole('keuangan')
                 ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat disetujui oleh Keuangan cabang {$order->branchLabel()}."
                 : 'Akses ditolak: Hanya bagian Keuangan yang dapat menyetujui order.';
 
@@ -1383,7 +1556,7 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Keuangan';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Keuangan';
         OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
             'order_id' => $order->id,
             'type' => 'order_done',
@@ -1395,8 +1568,9 @@ class OrderWorkflowController extends Controller
 
         $ownerAlreadyNotified = $order->ordered_by
             && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                $branch = $order->branch();
                 $q->withRole('admin')
-                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->inBranch($order->branch()));
+                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->when($branch !== null, fn ($bq) => $bq->inBranch($branch)));
             })->exists();
 
         if (! $ownerAlreadyNotified) {
@@ -1416,8 +1590,8 @@ class OrderWorkflowController extends Controller
     public function rejectFinance(Request $request, $id)
     {
         $order = Order::findOrFail($id);
-        if (! Auth::user()->can('manageFinance', $order)) {
-            $msg = Auth::user()->hasRole('keuangan')
+        if (! $this->currentUser()->can('manageFinance', $order)) {
+            $msg = $this->currentUser()->hasRole('keuangan')
                 ? "Akses ditolak: Order tujuan {$order->branchLabel()} hanya dapat ditolak oleh Keuangan cabang {$order->branchLabel()}."
                 : 'Akses ditolak: Hanya bagian Keuangan yang dapat menolak order.';
 
@@ -1459,7 +1633,7 @@ class OrderWorkflowController extends Controller
             return redirect()->back()->with('error', 'Order sudah diproses user lain. Muat ulang halaman sebelum mencoba lagi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Keuangan';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Keuangan';
         OrderNotification::notifyRolesForOrder($order, ['purchase', 'admin'], [
             'order_id' => $order->id,
             'type' => 'order_rejected',
@@ -1471,8 +1645,9 @@ class OrderWorkflowController extends Controller
 
         $ownerAlreadyNotified = $order->ordered_by
             && User::whereKey($order->ordered_by)->where(function ($q) use ($order) {
+                $branch = $order->branch();
                 $q->withRole('admin')
-                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->inBranch($order->branch()));
+                    ->orWhere(fn ($sub) => $sub->withRole('purchase')->when($branch !== null, fn ($bq) => $bq->inBranch($branch)));
             })->exists();
 
         if (! $ownerAlreadyNotified) {

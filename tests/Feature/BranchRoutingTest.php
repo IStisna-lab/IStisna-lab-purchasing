@@ -38,7 +38,7 @@ class BranchRoutingTest extends TestCase
         $this->assertSame('jakarta', $jakartaByName->branch());
     }
 
-    public function test_order_branch_routes_bandung_to_bandung_and_jakarta_or_others_to_jakarta(): void
+    public function test_order_branch_routes_bandung_and_jakarta_while_others_are_open_to_all_branches(): void
     {
         $pic = User::factory()->role('pic')->create();
 
@@ -72,10 +72,27 @@ class BranchRoutingTest extends TestCase
             'ordered_by' => $pic->id,
             'status' => Order::STATUS_WAITING_PURCHASING,
         ]);
+        $ordLainnya = Order::create([
+            'no_order' => 'ORD-BR-LNY',
+            'tanggal_order' => '2026-12-02',
+            'project_type' => 'Project',
+            'project_name' => 'Lainnya Project',
+            'request_date' => '2026-12-02',
+            'deliver_to' => 'Lainnya',
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_WAITING_PURCHASING,
+        ]);
 
         $this->assertSame('bandung', $ordBandung->branch());
         $this->assertSame('jakarta', $ordJakarta->branch());
-        $this->assertSame('jakarta', $ordSemarang->branch());
+        $this->assertNull($ordSemarang->branch());
+        $this->assertNull($ordLainnya->branch());
+        $this->assertSame('Bebas (Semua Cabang)', $ordLainnya->branchLabel());
+
+        $purBandung = User::factory()->role('purchase')->branch('bandung')->create();
+        $purJakarta = User::factory()->role('purchase')->branch('jakarta')->create();
+        $this->assertTrue($purBandung->matchesBranch($ordLainnya->branch()));
+        $this->assertTrue($purJakarta->matchesBranch($ordLainnya->branch()));
     }
 
     public function test_jakarta_order_locks_actions_notifications_and_signatories_to_jakarta_team(): void
@@ -131,6 +148,18 @@ class BranchRoutingTest extends TestCase
 
         $order = Order::where('project_name', 'Instalasi Jakarta')->firstOrFail();
         $item = $order->items()->firstOrFail();
+
+        // Notifikasi PIC Approval masuk ke PIC Approve, dan PIC Approve bisa melihat detail + klik Setuju/Tolak
+        $this->assertDatabaseHas('order_notifications', ['order_id' => $order->id, 'user_id' => $picApprove->id, 'type' => 'waiting_pic_approval']);
+        $this->actingAs($picApprove)
+            ->get("/order/{$order->id}/show")
+            ->assertOk()
+            ->assertSee('Setuju &amp; Kirim ke Purchasing', false)
+            ->assertSee('approvePicForm', false);
+
+        $this->actingAs($picApprove)
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
 
         // Notifikasi hanya masuk ke Purchasing Jakarta, bukan Purchasing Bandung
         $this->assertDatabaseHas('order_notifications', ['order_id' => $order->id, 'user_id' => $purJakarta->id]);
@@ -204,32 +233,37 @@ class BranchRoutingTest extends TestCase
             ->assertSee('https://cdn.example.com/ttd-calvin.png', false)
             ->assertSee('https://cdn.example.com/ttd-felicia.png', false);
 
-        // Cek Kondisi: Purchasing Bandung ditolak simpan, Purchasing Jakarta + Pemesan berhasil
+        // Cek Kondisi: tidak dibatasi role/cabang tertentu — Purchasing Bandung BISA mengisi
+        // bagian Barang order Jakarta (belum terisi), lalu Pemesan mengisi bagian Pemesan.
         $this->actingAs($purBandung)
             ->post("/cek-barang/{$order->id}/save", [
                 'kondisi_purchasing' => [$item->id => 'Baik'],
             ])
             ->assertRedirect('/cek-barang')
-            ->assertSessionHas('error');
+            ->assertSessionHas('success');
 
+        // Bagian Barang sudah terisi, Purchasing Jakarta tidak bisa mengisinya lagi.
         $this->actingAs($purJakarta)
             ->post("/cek-barang/{$order->id}/save", [
                 'kondisi_purchasing' => [$item->id => 'Baik'],
             ])
-            ->assertRedirect('/cek-barang');
+            ->assertRedirect("/cek-barang/{$order->id}")
+            ->assertSessionHas('error');
 
         $this->actingAs($pemesan)
             ->post("/cek-barang/{$order->id}/save", [
                 'kondisi_pemesan' => [$item->id => 'Sesuai'],
             ])
-            ->assertRedirect('/cek-barang');
+            ->assertRedirect('/cek-barang')
+            ->assertSessionHas('success');
 
         $this->assertNotNull($order->fresh()->arrival_checked_at);
 
-        // Serah Terima: default Penyerah & Penerima otomatis tim Jakarta (Calvin), bukan Zaenal Bandung
+        // Serah Terima: default Penyerah = Purchasing yang mengisi cek kondisi (PurBandung di sini
+        // karena cek kondisi kini tidak dibatasi cabang), Penerima otomatis gudang tujuan (Calvin Jakarta).
         $stForm = $this->actingAs($purJakarta)->get("/serah-terima/{$order->id}");
         $stForm->assertOk();
-        $this->assertSame($purJakarta->id, $stForm->viewData('defaultPenyerah'));
+        $this->assertSame($purBandung->id, $stForm->viewData('defaultPenyerah'));
         $this->assertSame($purJakarta->id, $stForm->viewData('defaultPenerima'));
         $this->assertNotSame($gudBandung->id, $stForm->viewData('defaultPenerima'));
         $this->assertSame('jakarta', $stForm->viewData('defaultWarehouse'));

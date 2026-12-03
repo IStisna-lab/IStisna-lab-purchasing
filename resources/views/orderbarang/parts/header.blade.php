@@ -99,13 +99,13 @@
                         @if (!isset($order))
                             <button type="button" name="action" value="submit"
                                 id="btnSaveAndSendGudang" disabled
-                                onclick="openWorkflowConfirmModal({ title: 'Kirim Order ke Purchasing', message: 'Yakin ingin menyimpan dan langsung mengirim order ini ke Purchasing?', confirmText: 'Ya, Simpan & Kirim', formId: 'orderForm', submitAction: 'submit' })"
+                                onclick="openWorkflowConfirmModal({ title: 'Kirim Order ke PIC Approval', message: 'Yakin ingin menyimpan dan langsung mengirim order ini ke PIC Approval?', confirmText: 'Ya, Simpan & Kirim', formId: 'orderForm', submitAction: 'submit' })"
                                 title="Lengkapi dulu semua field wajib dan tambahkan minimal 1 item."
                                 class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold rounded-xl transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-500 cursor-pointer">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
                                 </svg>
-                                Simpan & Kirim ke Purchasing
+                                Simpan & Kirim ke PIC Approval
                             </button>
                         @endif
                         @if (isset($order))
@@ -129,12 +129,31 @@
                     @if (isset($order))
                         @if ($canKirimGudang)
                             <button type="button"
-                                onclick="openWorkflowConfirmModal({ title: 'Kirim Order ke Purchasing', message: 'Yakin ingin mengirim order {{ $order->no_order }} ke Purchasing untuk diperiksa?', confirmText: 'Ya, Kirim ke Purchasing', formId: 'kirimGudangForm' })"
+                                onclick="openWorkflowConfirmModal({ title: 'Kirim Order ke PIC Approval', message: 'Yakin ingin mengirim order {{ $order->no_order }} ke PIC Approval untuk disetujui?', confirmText: 'Ya, Kirim ke PIC Approval', formId: 'kirimGudangForm' })"
                                 class="inline-flex items-center gap-2 px-4 py-2 bg-white text-[#052659] hover:bg-slate-50 text-sm font-bold rounded-xl transition-all duration-200 shadow-sm cursor-pointer">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
                                 </svg>
-                                Kirim ke Purchasing
+                                Kirim ke PIC Approval
+                            </button>
+                        @endif
+
+                        @if ($canActPicApproval)
+                            <button type="button"
+                                onclick="openWorkflowConfirmModal({ title: 'Setujui Order (PIC Approval)', message: 'Yakin ingin menyetujui order {{ $order->no_order }} dan meneruskannya ke Purchasing?', confirmText: 'Ya, Setujui & Kirim', formId: 'approvePicForm' })"
+                                class="inline-flex items-center gap-2 px-4 py-2 bg-white text-[#052659] hover:bg-slate-50 text-sm font-bold rounded-xl transition-all duration-200 shadow-sm cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                </svg>
+                                Setuju &amp; Kirim ke Purchasing
+                            </button>
+                            <button type="button"
+                                onclick="openWorkflowConfirmModal({ title: 'Tolak Order (PIC Approval)', message: 'Yakin ingin menolak order {{ $order->no_order }}?', confirmText: 'Ya, Tolak Order', formId: 'rejectPicForm' })"
+                                class="inline-flex items-center gap-2 px-4 py-2 bg-rose-500/85 text-white hover:bg-rose-600 text-sm font-semibold rounded-xl transition-all duration-200 shadow-sm border border-rose-300/30 cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                                Tolak
                             </button>
                         @endif
 

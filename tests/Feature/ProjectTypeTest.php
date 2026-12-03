@@ -360,18 +360,19 @@ class ProjectTypeTest extends TestCase
             ->get('/project')
             ->assertOk()
             ->assertSee('Proyek Gedung C')
-            ->assertSee('Total Est.')
-            ->assertSee('Rp 5.000.000')
+            ->assertSee('1 order')
+            ->assertSee('Total Real')
             ->assertSee('Rp 4.250.000')
-            ->assertSee('-Rp 750.000');
+            ->assertDontSee('Total Est.')
+            ->assertDontSee('Selisih');
 
         $this->actingAs($keuangan)
             ->get('/project/Proyek%20Gedung%20C')
             ->assertOk()
-            ->assertSee('Total Est.: Rp 5.000.000')
             ->assertSee('Grand Total: Rp 4.250.000')
-            ->assertSee('Selisih: -Rp 750.000')
-            ->assertSee('Harga Est.')
+            ->assertDontSee('Total Est.')
+            ->assertDontSee('Harga Est.')
+            ->assertDontSee('Selisih')
             ->assertSee('Harga Real')
             ->assertSee('Rp 4.250.000')
             ->assertSee("toggleProjectOrderItems({$order->id})", false)
@@ -383,5 +384,74 @@ class ProjectTypeTest extends TestCase
             ->assertSee('PIC')
             ->assertSee('Harga Real')
             ->assertSee('Grand Total Harga Real');
+    }
+
+    public function test_project_detail_displays_linked_maintenance_orders_section_below_project_orders(): void
+    {
+        $pic = $this->makeRole('pic');
+        $admin = $this->makeRole('admin');
+
+        $projectOrder = Order::create([
+            'no_order' => 'ORD-PRJ-MNT-1',
+            'tanggal_order' => '2026-12-01',
+            'project_type' => 'Project',
+            'project_name' => 'Proyek Gedung D',
+            'request_date' => '2026-12-01',
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_DONE,
+            'grand_total' => 2000000,
+            'grand_total_deal' => 1900000,
+        ]);
+
+        $maintenanceOrder = Order::create([
+            'no_order' => 'ORD-MNT-LINKED-1',
+            'tanggal_order' => '2026-12-02',
+            'project_type' => 'Maintenance',
+            'project_name' => 'Proyek Gedung D',
+            'request_date' => '2026-12-02',
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_WAITING_PURCHASING,
+            'grand_total' => 500000,
+            'grand_total_deal' => 450000,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $maintenanceOrder->id,
+            'section' => 'A',
+            'item_name' => 'Kabel Patchcord Maintenance',
+            'supplier' => 'Toko Kabel',
+            'price' => 250000,
+            'harga_deal' => 225000,
+            'qty' => 2,
+            'total' => 500000,
+            'total_deal' => 450000,
+        ]);
+
+        // Order Maintenance untuk project lain tidak ikut muncul
+        Order::create([
+            'no_order' => 'ORD-MNT-OTHER-1',
+            'tanggal_order' => '2026-12-02',
+            'project_type' => 'Maintenance',
+            'project_name' => 'Proyek Lain',
+            'request_date' => '2026-12-02',
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_DONE,
+            'grand_total' => 300000,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/project')
+            ->assertOk()
+            ->assertSee('Proyek Gedung D')
+            ->assertSee('2 order')
+            ->assertSee('Rp 2.350.000');
+
+        $this->actingAs($admin)
+            ->get('/project/' . rawurlencode('Proyek Gedung D'))
+            ->assertOk()
+            ->assertSeeInOrder(['Order Project', 'ORD-PRJ-MNT-1', 'Order Maintenance', 'ORD-MNT-LINKED-1'])
+            ->assertSee('Kabel Patchcord Maintenance')
+            ->assertSee('Buat Order Maintenance')
+            ->assertDontSee('ORD-MNT-OTHER-1');
     }
 }

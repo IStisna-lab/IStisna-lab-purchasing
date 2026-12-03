@@ -32,9 +32,11 @@ function initTomSelect() {
     document.querySelectorAll('.searchable-select').forEach((el) => {
         if (!isTomSelectHost(el) || el.tomselect) return;
         removeStaleWrapper(el);
+        const allowCreate = el.dataset.create === 'true';
 
         new TomSelect(el, {
-            create: false,
+            create: allowCreate,
+            createOnBlur: allowCreate,
             openOnFocus: true,
             // Opsi PIC membawa data-search berisi nama + NIK + inisial,
             // supaya pencarian seperti "ASH" atau "041.6" tetap menemukan orangnya.

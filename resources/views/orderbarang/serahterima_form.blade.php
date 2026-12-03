@@ -252,9 +252,25 @@
                                 <p class="font-semibold text-sm text-gray-900">{{ $order->receivedBy->full_name ?? '-' }}</p>
                                 <p class="text-xs font-semibold text-gray-500 mt-0.5 uppercase tracking-wider">PIC GUDANG</p>
                             @else
-                                <input type="hidden" name="received_by" value="{{ $defaultPenerima }}">
-                                <p class="font-semibold text-sm text-gray-900">{{ $penerimaUser->full_name ?? '-' }}</p>
-                                <p class="text-[11px] font-semibold text-gray-400 mt-0.5 uppercase tracking-wider">PIC GUDANG</p>
+                                @php
+                                    $gudangEmployees = $employees->filter(fn ($emp) => $emp->hasRole('gudang'))->values();
+                                    if ($gudangEmployees->isEmpty()) {
+                                        $gudangEmployees = $employees;
+                                    }
+                                    $selectedPenerimaId = (string) old('received_by', $defaultPenerima);
+                                @endphp
+                                <select name="received_by" id="received_by" required
+                                    @disabled(! $canConfirmSerahTerima)
+                                    class="w-full max-w-xs mx-auto px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500">
+                                    @foreach ($gudangEmployees as $emp)
+                                        <option value="{{ $emp->id }}"
+                                            data-branch="{{ $emp->branch() ?? '' }}"
+                                            @selected($selectedPenerimaId === (string) $emp->id)>
+                                            {{ $emp->full_name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <p class="text-[11px] font-semibold text-gray-400 mt-1.5 uppercase tracking-wider">PIC GUDANG</p>
                                 @error('received_by')
                                     <p class="mt-2 text-xs text-red-600">{{ $message }}</p>
                                 @enderror
@@ -556,6 +572,38 @@
                 closeConfirmSerahTerimaModal();
                 form.submit();
             }
+
+            (function initWarehouseReceiverSync() {
+                const whSelect = document.getElementById('inventory_warehouse_id');
+                const recSelect = document.getElementById('received_by');
+                if (!whSelect || !recSelect) return;
+
+                function syncReceiverByWarehouse(preserveCurrent) {
+                    const branch = (whSelect.value || '').toLowerCase();
+                    const options = Array.from(recSelect.options);
+                    const hasBranchMatch = options.some(
+                        opt => (opt.dataset.branch || '').toLowerCase() === branch
+                    );
+
+                    options.forEach(opt => {
+                        const optBranch = (opt.dataset.branch || '').toLowerCase();
+                        const visible = !hasBranchMatch || optBranch === branch;
+                        opt.hidden = !visible;
+                        opt.disabled = !visible;
+                    });
+
+                    const selectedOpt = recSelect.selectedOptions && recSelect.selectedOptions[0];
+                    if (!preserveCurrent || !selectedOpt || selectedOpt.disabled) {
+                        const firstValid = options.find(opt => !opt.disabled);
+                        if (firstValid) {
+                            recSelect.value = firstValid.value;
+                        }
+                    }
+                }
+
+                syncReceiverByWarehouse(true);
+                whSelect.addEventListener('change', () => syncReceiverByWarehouse(false));
+            })();
         </script>
     @endif
 

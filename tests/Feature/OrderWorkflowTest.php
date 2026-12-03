@@ -303,15 +303,22 @@ class OrderWorkflowTest extends TestCase
         $keuangan = $this->makeRole('keuangan');
 
         $order = $this->makeOrder(Order::STATUS_DRAFT, 1, $pic);
+        $order->update(['pic_approved' => $pic->id]);
         $item = $order->items->first();
 
-        // 1. PIC kirim ke Purchasing
+        // 1. PIC kirim ke PIC Approval (belum langsung ke Purchasing)
         $this->actingAs($pic)
             ->post("/order/{$order->id}/submit-to-gudang")
             ->assertRedirect('/order');
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PIC_APPROVAL]);
+
+        // 2. PIC Approved menyetujui, lalu lanjut ke Purchasing
+        $this->actingAs($pic)
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PURCHASING]);
 
-        // 2. Purchasing cek stok & approve item, isi harga deal, lalu setuju & kirim ke Keuangan
+        // 3. Purchasing cek stok & approve item, isi harga deal, lalu setuju & kirim ke Keuangan
         $this->actingAs($purchase)
             ->post("/order/{$order->id}/items/{$item->id}/gudang-approve", [], ['Accept' => 'application/json'])
             ->assertJson(['success' => true]);
@@ -327,7 +334,7 @@ class OrderWorkflowTest extends TestCase
             'status' => Order::STATUS_WAITING_FINANCE,
         ]);
 
-        // 3. Keuangan approve -> langsung Selesai & siap Cek Kondisi Barang (tanpa kembali ke Purchasing Final)
+        // 4. Keuangan approve -> langsung Selesai & siap Cek Kondisi Barang (tanpa kembali ke Purchasing Final)
         $this->actingAs($keuangan)
             ->post("/order/{$order->id}/approve-finance")
             ->assertRedirect();
@@ -452,10 +459,14 @@ class OrderWorkflowTest extends TestCase
         $keuangan = $this->makeRole('keuangan');
 
         $order = $this->makeOrder('Draft', itemCount: 2, owner: $pic);
+        $order->update(['pic_approved' => $pic->id]);
         $items = $order->items;
 
-        // PIC kirim ke Purchasing
+        // PIC kirim ke PIC Approval, lalu PIC Approved setuju
         $this->actingAs($pic)->post("/order/{$order->id}/submit-to-gudang")->assertRedirect('/order');
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PIC_APPROVAL]);
+        $this->actingAs($pic)->post("/order/{$order->id}/pic-approve")->assertRedirect('/order');
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PURCHASING]);
 
         // Purchasing setujui item 1 + harga deal, tolak item 2, lalu setujui & kirim ke Keuangan
         $this->actingAs($purchase)
@@ -527,15 +538,16 @@ class OrderWorkflowTest extends TestCase
     {
         $pic = $this->makeRole('pic');
         $order = $this->makeOrder('Draft', owner: $pic);
+        $order->update(['pic_approved' => $pic->id]);
 
         $this->actingAs($pic)
             ->post("/order/{$order->id}/submit-to-gudang")
             ->assertRedirect('/order');
 
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PURCHASING]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PIC_APPROVAL]);
         $this->assertDatabaseHas('order_status_histories', [
             'order_id' => $order->id,
-            'status' => Order::STATUS_WAITING_PURCHASING,
+            'status' => Order::STATUS_WAITING_PIC_APPROVAL,
         ]);
     }
 
@@ -837,6 +849,16 @@ class OrderWorkflowTest extends TestCase
                 'action' => 'submit',
             ]))
             ->assertRedirect("/order/{$order->id}/show");
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'status' => Order::STATUS_WAITING_PIC_APPROVAL,
+        ]);
+
+        // Setelah PIC Approval menyetujui ulang, order kembali ke Menunggu Purchasing namun item harus dicek ulang.
+        $this->actingAs($admin)
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
 
         $fresh = $item->fresh();
         $this->assertEquals(4, $fresh->qty);
@@ -1400,5 +1422,71 @@ class OrderWorkflowTest extends TestCase
             ->assertSee('Grand Total Harga Real')
             ->assertSee('Keuangan')
             ->assertSee($keuangan->full_name);
+    }
+
+    public function test_purchasing_can_undo_item_approval_while_order_is_editable(): void
+    {
+        $order = $this->makeOrder(Order::STATUS_WAITING_PURCHASING);
+        $item = $order->items->first();
+        $purchase = $this->makeRole('purchase');
+        $gudang = $this->makeRole('gudang');
+
+        // Setujui item melalui harga-deal
+        $this->actingAs($purchase)
+            ->postJson("/order/{$order->id}/items/{$item->id}/harga-deal", [
+                'harga_deal' => 25000,
+                'supplier' => 'Toko Jaya',
+                'qty' => $item->qty,
+                'stok_gudang' => 0,
+            ])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('order_items', [
+            'id' => $item->id,
+            'is_gudang_approved' => 1,
+        ]);
+
+        // Halaman detail menampilkan fungsi undoItemApproval
+        $this->actingAs($purchase)
+            ->get("/order/{$order->id}/show")
+            ->assertOk()
+            ->assertSee('undoItemApproval', false);
+
+        // Gudang tidak boleh melakukan undo
+        $this->actingAs($gudang)
+            ->postJson("/order/{$order->id}/items/{$item->id}/undo-approve")
+            ->assertStatus(403);
+
+        // Purchasing dapat membatalkan persetujuan (Undo)
+        $this->actingAs($purchase)
+            ->postJson("/order/{$order->id}/items/{$item->id}/undo-approve")
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('order_items', [
+            'id' => $item->id,
+            'is_gudang_approved' => 0,
+            'gudang_approved_by' => null,
+            'gudang_approved_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('order_item_histories', [
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'action' => 'undo_approve',
+        ]);
+
+        // Undo ulang saat status item sudah 0 ditolak (422)
+        $this->actingAs($purchase)
+            ->postJson("/order/{$order->id}/items/{$item->id}/undo-approve")
+            ->assertStatus(422);
+
+        // Jika order sudah disetujui purchasing, undo ditolak (422)
+        $item->update(['is_gudang_approved' => 1, 'gudang_approved_by' => $purchase->id]);
+        $order->update(['is_purchasing_approved' => 1]);
+        $this->actingAs($purchase)
+            ->postJson("/order/{$order->id}/items/{$item->id}/undo-approve")
+            ->assertStatus(422);
     }
 }

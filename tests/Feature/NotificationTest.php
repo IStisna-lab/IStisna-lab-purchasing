@@ -52,24 +52,25 @@ class NotificationTest extends TestCase
     public function test_submit_to_gudang_notifies_purchasing_and_admin_excluding_submitter(): void
     {
         $pic = $this->makeRole('pic');
+        $picApprover = $this->makeRole('pic');
         $purchase = $this->makeRole('purchase');
         $gudang = $this->makeRole('gudang');
         $admin = $this->makeRole('admin');
         $order = $this->makeOrder(Order::STATUS_DRAFT, $pic);
+        $order->update(['pic_approved' => $picApprover->id]);
 
         $this->actingAs($pic)
             ->post("/order/{$order->id}/submit-to-gudang")
             ->assertRedirect('/order');
 
         $this->assertDatabaseHas('order_notifications', [
+            'user_id' => $picApprover->id,
+            'order_id' => $order->id,
+            'type' => 'waiting_pic_approval',
+        ]);
+        $this->assertDatabaseMissing('order_notifications', [
             'user_id' => $purchase->id,
             'order_id' => $order->id,
-            'type' => 'order_submitted',
-        ]);
-        $this->assertDatabaseHas('order_notifications', [
-            'user_id' => $admin->id,
-            'order_id' => $order->id,
-            'type' => 'order_submitted',
         ]);
         $this->assertDatabaseMissing('order_notifications', [
             'user_id' => $gudang->id,

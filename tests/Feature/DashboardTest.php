@@ -165,4 +165,73 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $trend->get(3)['count']);
         $this->assertEquals(50000.0, $trend->get(3)['total']);
     }
+
+    public function test_dashboard_project_filter_filters_kpi_and_orders(): void
+    {
+        $admin = $this->makeRole('admin');
+        $pic = $this->makeRole('pic');
+        $today = date('Y-m-d');
+
+        Order::create([
+            'no_order' => 'ORD-PRJ-A',
+            'tanggal_order' => $today,
+            'project_type' => 'Project',
+            'project_name' => 'Proyek Alpha',
+            'request_date' => $today,
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_DONE,
+            'grand_total' => 1500000,
+        ]);
+
+        // Order Maintenance yang tertaut ke Proyek Alpha ikut muncul saat Proyek Alpha dipilih
+        Order::create([
+            'no_order' => 'ORD-MNT-A',
+            'tanggal_order' => $today,
+            'project_type' => 'Maintenance',
+            'project_name' => 'Proyek Alpha',
+            'request_date' => $today,
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_DONE,
+            'grand_total' => 250000,
+        ]);
+
+        Order::create([
+            'no_order' => 'ORD-PRJ-B',
+            'tanggal_order' => $today,
+            'project_type' => 'Project',
+            'project_name' => 'Proyek Beta',
+            'request_date' => $today,
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_REJECTED,
+            'grand_total' => 500000,
+        ]);
+
+        Order::create([
+            'no_order' => 'ORD-AST-1',
+            'tanggal_order' => $today,
+            'project_type' => 'Asset Kantor',
+            'project_name' => 'Pengadaan Laptop',
+            'request_date' => $today,
+            'ordered_by' => $pic->id,
+            'status' => Order::STATUS_DONE,
+            'grand_total' => 1000000,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/dashboard?project=' . urlencode('Proyek Alpha'))
+            ->assertOk()
+            ->assertSee('ORD-PRJ-A')
+            ->assertSee('ORD-MNT-A')
+            ->assertDontSee('ORD-PRJ-B')
+            ->assertDontSee('ORD-AST-1');
+
+        // Dropdown hanya berisi daftar project dari sidebar Project (project_type = 'Project')
+        $options = $response->viewData('projectOptions')->all();
+        $this->assertSame(['Proyek Alpha', 'Proyek Beta'], $options);
+
+        $this->assertSame(2, $response->viewData('totalOrders'));
+        $this->assertSame(2, $response->viewData('doneCount'));
+        $this->assertSame(0, $response->viewData('rejectedCount'));
+        $this->assertEquals(1750000.0, $response->viewData('totalValue'));
+    }
 }

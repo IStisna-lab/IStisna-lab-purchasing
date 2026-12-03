@@ -124,12 +124,18 @@ class PrintDocumentsTest extends TestCase
             ->assertSee('Kabel NYAF 2.5mm')
             ->assertDontSee('Tim Keuangan');
 
-        foreach ([$keuangan, $gudang] as $deniedUser) {
-            $this->actingAs($deniedUser)
+        foreach ([$gudang, $keuangan] as $viewOnlyUser) {
+            $this->actingAs($viewOnlyUser)
                 ->get("/serah-terima/{$readyOrder->id}/print")
-                ->assertRedirect('/order')
-                ->assertSessionHas('error');
+                ->assertOk()
+                ->assertSee('Berita Acara Serah Terima Barang');
         }
+
+        $staff = User::factory()->role('staff')->create();
+        $this->actingAs($staff)
+            ->get("/serah-terima/{$readyOrder->id}/print")
+            ->assertRedirect('/order')
+            ->assertSessionHas('error');
 
         $this->actingAs($purchase)
             ->get("/serah-terima/{$uncheckedOrder->id}/print")
@@ -155,6 +161,12 @@ class PrintDocumentsTest extends TestCase
             ->assertDontSee('Tim Keuangan');
 
         $this->actingAs($keuangan)
+            ->get("/cek-barang/{$doneOrder->id}/print")
+            ->assertOk()
+            ->assertSee('Laporan Pemeriksaan Kondisi Barang');
+
+        $staff = User::factory()->role('staff')->create();
+        $this->actingAs($staff)
             ->get("/cek-barang/{$doneOrder->id}/print")
             ->assertRedirect('/order')
             ->assertSessionHas('error');
@@ -213,6 +225,8 @@ class PrintDocumentsTest extends TestCase
         ]);
         $picApprove = User::factory()->role('pic')->create([
             'full_name' => 'Elvin Mudhita',
+            'position_name' => 'Software Engineering',
+            'id_number' => '016.4.0882.21',
             'ttd' => 'https://cdn.example.com/ttd-pic-approve.png',
         ]);
 
@@ -227,8 +241,9 @@ class PrintDocumentsTest extends TestCase
             ->assertDontSee('https://cdn.example.com/ttd-pemesan.png', false)
             ->assertDontSee('https://cdn.example.com/ttd-pic-approve.png', false);
 
-        // Setelah dikirim (sebelum dikirim ke Keuangan / Menunggu Purchasing), TTD Pemesan & PIC Approve otomatis tampil
-        $order->update(['status' => Order::STATUS_WAITING_PURCHASING]);
+        // Saat Menunggu PIC Approval (sudah dikirim Pemesan, tapi belum disetujui PIC Approved):
+        // TTD Pemesan tampil, TTD PIC Approve BELUM tampil
+        $order->update(['status' => Order::STATUS_WAITING_PIC_APPROVAL]);
 
         $this->actingAs($pemesan)
             ->get("/order/{$order->id}/print")
@@ -236,7 +251,30 @@ class PrintDocumentsTest extends TestCase
             ->assertSee('Kartika Rahna')
             ->assertSee('Elvin Mudhita')
             ->assertSee('https://cdn.example.com/ttd-pemesan.png', false)
-            ->assertSee('https://cdn.example.com/ttd-pic-approve.png', false);
+            ->assertDontSee('https://cdn.example.com/ttd-pic-approve.png', false)
+            ->assertDontSee('016.4.0882.21');
+
+        // Tanpa konfirmasi PIC Approval (walau status sudah Menunggu Purchasing), TTD & tanggal PIC Approve tetap belum tampil
+        $order->update(['status' => Order::STATUS_WAITING_PURCHASING]);
+
+        $this->actingAs($pemesan)
+            ->get("/order/{$order->id}/print")
+            ->assertOk()
+            ->assertSee('https://cdn.example.com/ttd-pemesan.png', false)
+            ->assertDontSee('https://cdn.example.com/ttd-pic-approve.png', false);
+
+        // Setelah PIC Approved benar-benar mengonfirmasi (pic-approve), TTD & tanggal PIC Approve baru tampil
+        $order->update(['status' => Order::STATUS_WAITING_PIC_APPROVAL]);
+        $this->actingAs($picApprove)
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
+
+        $this->actingAs($pemesan)
+            ->get("/order/{$order->id}/print")
+            ->assertOk()
+            ->assertSee('https://cdn.example.com/ttd-pemesan.png', false)
+            ->assertSee('https://cdn.example.com/ttd-pic-approve.png', false)
+            ->assertSee('WIB');
 
         // Detail Order menampilkan "1. Pemesan" dan label "Pemesan" (bukan "Ordered By")
         $this->actingAs($pemesan)

@@ -38,15 +38,20 @@
 
         // ===== Jenis Project & Nama Project =====
         // - Maintenance: "Nama Project" dipilih dari daftar project bertipe "Project" (select-only).
-        // - Jenis lain (Project, Asset Kantor, RND, Lainnya): ketik nama project manual di kolom sebelah kanan.
+        // - Project: dropdown pilih project yang sudah ada atau ketik nama project baru.
+        // - Jenis lain (Asset Kantor, RND, Lainnya): ketik nama project manual di kolom sebelah kanan.
         function toggleProjectFields() {
             const typeEl = document.getElementById('projectTypeInput');
             const nameSelectWrap = document.getElementById('projectNameSelectWrap');
             const nameSelect = document.getElementById('projectNameSelect');
+            const nameProjectWrap = document.getElementById('projectNameProjectWrap');
+            const nameProjectSelect = document.getElementById('projectNameProjectSelect');
             const nameInput = document.getElementById('projectNameInput');
             if (!typeEl) return;
 
             const isMaintenance = typeEl.value === 'Maintenance';
+            const isProject = typeEl.value === 'Project';
+            const isManual = !isMaintenance && !isProject;
 
             if (nameSelectWrap) {
                 nameSelectWrap.classList.toggle('hidden', !isMaintenance);
@@ -55,17 +60,25 @@
                 nameSelect.disabled = !isMaintenance;
                 nameSelect.required = isMaintenance;
                 if (nameSelect.tomselect) {
-                    if (isMaintenance) {
-                        nameSelect.tomselect.enable();
-                    } else {
-                        nameSelect.tomselect.disable();
-                    }
+                    if (isMaintenance) nameSelect.tomselect.enable();
+                    else nameSelect.tomselect.disable();
+                }
+            }
+            if (nameProjectWrap) {
+                nameProjectWrap.classList.toggle('hidden', !isProject);
+            }
+            if (nameProjectSelect) {
+                nameProjectSelect.disabled = !isProject;
+                nameProjectSelect.required = isProject;
+                if (nameProjectSelect.tomselect) {
+                    if (isProject) nameProjectSelect.tomselect.enable();
+                    else nameProjectSelect.tomselect.disable();
                 }
             }
             if (nameInput) {
-                nameInput.classList.toggle('hidden', isMaintenance);
-                nameInput.disabled = isMaintenance;
-                nameInput.required = !isMaintenance;
+                nameInput.classList.toggle('hidden', !isManual);
+                nameInput.disabled = !isManual;
+                nameInput.required = isManual;
             }
             const noOrderInput = document.getElementById('noOrderPreviewInput');
             if (noOrderInput && orderNumberPreviews && typeEl.value && orderNumberPreviews[typeEl.value]) {
@@ -98,8 +111,11 @@
             const projectType = document.getElementById('projectTypeInput')?.value?.trim() || '';
 
             const nameSelect = document.getElementById('projectNameSelect');
+            const nameProjectSelect = document.getElementById('projectNameProjectSelect');
             const nameInput = document.getElementById('projectNameInput');
-            const activeNameEl = (nameSelect && !nameSelect.disabled) ? nameSelect : nameInput;
+            const activeNameEl = (nameSelect && !nameSelect.disabled)
+                ? nameSelect
+                : ((nameProjectSelect && !nameProjectSelect.disabled) ? nameProjectSelect : nameInput);
             const projectNameOk = !!activeNameEl && activeNameEl.value.trim() !== '';
 
             const reqDate = form.querySelector('input[name="request_date"]')?.value || '';
@@ -587,10 +603,17 @@
                             '<button type="button" onclick="openItemCardDetailFromButton(this)" title="Lihat Detail Item" class="inline-flex items-center justify-center w-8 h-8 text-blue-600 hover:text-blue-800 bg-blue-50/70 hover:bg-blue-100 border border-blue-200/60 rounded-lg transition-colors cursor-pointer">' +
                             '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>' +
                             '</button>';
+                        const undoBtnHtml = (canInputDeal && item.id > 0)
+                            ? '<button type="button" onclick="undoItemApproval(this, ' + parseInt(item.id) +
+                              ')" title="Batalkan Persetujuan (Undo)" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 transition-colors cursor-pointer">' +
+                              '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>' +
+                              '</button>'
+                            : '';
                         aksiTd.innerHTML =
                             '<div class="inline-flex items-center justify-center gap-1.5">' +
                             '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-xs">✓ Disetujui</span>' +
                             dealEditBtnHtml +
+                            undoBtnHtml +
                             detailIconBtn +
                             '</div>';
                     }
@@ -601,6 +624,45 @@
                 alert('Perubahan & persetujuan item berhasil disimpan!');
             } catch (e) {
                 alert('Gagal menyimpan perubahan item: ' + e.message);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function undoItemApproval(btn, itemId) {
+            if (!confirm('Batalkan persetujuan item ini?')) return;
+            const tr = btn ? btn.closest('tr') : null;
+            if (btn) btn.disabled = true;
+
+            try {
+                const res = await postGudang('/order/' + orderId + '/items/' + parseInt(itemId) + '/undo-approve', {});
+                const item = res.item || {};
+                if (tr) {
+                    tr.dataset.item = JSON.stringify(item);
+                    const aksiTd = tr.querySelector('[data-aksi]');
+                    if (aksiTd) {
+                        const dealEditBtnHtml = (canInputDeal && item.id > 0)
+                            ? '<button type="button" onclick="openHargaDealModal(this, ' + parseInt(item.id) +
+                              ')" title="Edit Supplier & Harga Real" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer">' +
+                              '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>' +
+                              '</button>'
+                            : '';
+                        const detailIconBtn =
+                            '<button type="button" onclick="openItemCardDetailFromButton(this)" title="Lihat Detail Item" class="inline-flex items-center justify-center w-8 h-8 text-blue-600 hover:text-blue-800 bg-blue-50/70 hover:bg-blue-100 border border-blue-200/60 rounded-lg transition-colors cursor-pointer">' +
+                            '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>' +
+                            '</button>';
+                        aksiTd.innerHTML =
+                            '<div class="inline-flex items-center justify-center gap-1.5">' +
+                            dealEditBtnHtml +
+                            '<button type="button" onclick="openRejectItemModal(this, ' + parseInt(item.id || itemId) +
+                            ')" title="Tolak" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-bold text-sm transition-colors cursor-pointer">✗</button>' +
+                            detailIconBtn +
+                            '</div>';
+                    }
+                    recalculateTotals();
+                }
+            } catch (e) {
+                alert('Gagal membatalkan persetujuan item: ' + e.message);
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -627,7 +689,7 @@
         }
 
         // ===== STOK DARI APLIKASI INVENTORY (read-only) =====
-        var ORDER_DELIVER_TO = @json(isset($order) ? $order->branch() : '');
+        var ORDER_DELIVER_TO = @json(isset($order) ? ($order->branch() ?? '') : '');
 
         async function fetchInventoryStock(name, fresh, warehouseId) {
             if (!name || name === '-') return null;
@@ -1567,10 +1629,17 @@
                             detailIconBtn +
                             '</div>';
                     } else if (gStatus === 1) {
+                        const undoBtnHtml = (canInputDeal && gudangItem.id > 0)
+                            ? '<button type="button" onclick="undoItemApproval(this, ' + parseInt(gudangItem.id) +
+                              ')" title="Batalkan Persetujuan (Undo)" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 transition-colors cursor-pointer">' +
+                              '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>' +
+                              '</button>'
+                            : '';
                         aksiHtml =
                             '<div class="inline-flex items-center justify-center gap-1.5">' +
                             '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-xs">✓ Disetujui</span>' +
                             dealEditBtnHtml +
+                            undoBtnHtml +
                             detailIconBtn +
                             '</div>';
                     } else {

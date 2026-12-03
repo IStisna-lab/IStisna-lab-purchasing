@@ -58,10 +58,13 @@ Route::middleware('auth')->group(function () {
     // Order Workflow
     Route::middleware('throttle:30,1')->group(function () {
         Route::post('/order/{id}/submit-to-gudang', [OrderWorkflowController::class, 'submitToGudang']);
+        Route::post('/order/{id}/pic-approve', [OrderWorkflowController::class, 'picApprove']);
+        Route::post('/order/{id}/pic-reject', [OrderWorkflowController::class, 'picReject']);
         Route::post('/order/{id}/items/{itemId}/gudang-approve', [OrderWorkflowController::class, 'approveItemGudang']);
         Route::post('/order/{id}/items/{itemId}/gudang-reject', [OrderWorkflowController::class, 'rejectItemGudang']);
         Route::post('/order/{id}/items/{itemId}/gudang-edit', [OrderWorkflowController::class, 'editItemGudang']);
         Route::post('/order/{id}/items/{itemId}/harga-deal', [OrderWorkflowController::class, 'updateHargaDeal']);
+        Route::post('/order/{id}/items/{itemId}/undo-approve', [OrderWorkflowController::class, 'undoItemApproval']);
         Route::post('/order/{id}/items/purchasing-add', [OrderWorkflowController::class, 'addPurchasingItem']);
         Route::post('/order/{id}/finish-gudang', [OrderWorkflowController::class, 'finishGudang']);
         Route::post('/order/{id}/approve-purchasing', [OrderWorkflowController::class, 'approvePurchasing']);

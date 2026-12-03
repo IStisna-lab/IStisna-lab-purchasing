@@ -43,26 +43,12 @@
                             </div>
                         </div>
                         @php
-                            $cardEst = (float) ($project->total_est ?? 0);
                             $cardReal = (float) ($project->total_value ?? 0);
-                            $cardSelisih = $cardReal - $cardEst;
-                            $cardPrefix = $cardSelisih > 0 ? '+' : ($cardSelisih < 0 ? '-' : '');
-                            $cardSelisihClass = $cardSelisih > 0
-                                ? 'text-rose-700'
-                                : ($cardSelisih < 0 ? 'text-emerald-700' : 'text-gray-600');
                         @endphp
-                        <div class="mt-4 pt-4 border-t border-gray-100 space-y-1.5 text-xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-gray-400">Total Est.</span>
-                                <span class="font-semibold text-gray-700 tabular-nums">Rp {{ number_format($cardEst, 0, ',', '.') }}</span>
-                            </div>
+                        <div class="mt-4 pt-4 border-t border-gray-100 text-xs">
                             <div class="flex items-center justify-between">
                                 <span class="text-gray-400">Total Real</span>
                                 <span class="text-sm font-bold text-emerald-700 tabular-nums">Rp {{ number_format($cardReal, 0, ',', '.') }}</span>
-                            </div>
-                            <div class="flex items-center justify-between">
-                                <span class="text-gray-400">Selisih</span>
-                                <span class="font-bold tabular-nums {{ $cardSelisihClass }}">{{ $cardPrefix }}Rp {{ number_format(abs($cardSelisih), 0, ',', '.') }}</span>
                             </div>
                         </div>
                     </a>

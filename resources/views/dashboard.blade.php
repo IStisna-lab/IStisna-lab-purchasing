@@ -47,11 +47,25 @@
                     ];
                 @endphp
                 @foreach ($presets as $key => $label)
-                    <a href="{{ route('dashboard', ['preset' => $key]) }}"
+                    <a href="{{ route('dashboard', array_filter(['preset' => $key, 'project' => ($selectedProject ?? '') !== '' ? $selectedProject : null])) }}"
                         class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors {{ ($activePreset ?? null) === $key ? 'bg-[#052659] text-white border-[#052659]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100' }}">
                         {{ $label }}
                     </a>
                 @endforeach
+            </div>
+
+            <div class="flex items-center gap-2 pl-1">
+                <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-600">
+                    <span class="material-symbols-outlined text-[16px] text-teal-600">workspaces</span>
+                    Project:
+                </span>
+                <select name="project" aria-label="Filter Project" onchange="this.form.submit()"
+                    class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-slate-50 focus:bg-white max-w-[220px]">
+                    <option value="">Semua Project</option>
+                    @foreach ($projectOptions ?? [] as $projName)
+                        <option value="{{ $projName }}" @selected(($selectedProject ?? '') === $projName)>{{ $projName }}</option>
+                    @endforeach
+                </select>
             </div>
         </div>
 
@@ -73,7 +87,7 @@
             [
                 'label' => 'Total Order',
                 'value' => number_format($totalOrders, 0, ',', '.'),
-                'sub' => ($from || $to) ? 'Sesuai periode' : 'Seluruh order',
+                'sub' => ($from || $to || ($selectedProject ?? '') !== '') ? 'Sesuai filter' : 'Seluruh order',
                 'icon' => 'inventory_2',
                 'card' => 'bg-gradient-to-br from-[#0f294d] to-[#173b6c] text-white border-[#1b467e]',
                 'iconBg' => 'bg-white/15 text-blue-200',

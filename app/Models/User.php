@@ -252,10 +252,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Admin lintas cabang; role lain harus sesuai cabang target.
+     * Admin lintas cabang; role lain harus sesuai cabang target (atau bebas bila targetBranch null/kosong).
      */
-    public function matchesBranch(string $targetBranch): bool
+    public function matchesBranch(?string $targetBranch): bool
     {
+        if ($targetBranch === null || trim($targetBranch) === '') {
+            return true;
+        }
+
         if ($this->hasRole('admin')) {
             return true;
         }

@@ -78,7 +78,7 @@ html.turbo-navigated .sidebar-animate { animation: none; }
 @media (max-width: 767px) {
     .desktop-sidebar { position:fixed; inset:64px auto 0 0; z-index:40; width:280px; transform:translateX(-100%); transition:transform .25s ease; }
     .desktop-sidebar.open { transform:translateX(0); }
-    .mobile-overlay { display:block !important; }
-    .app-main { padding:20px 16px !important; }
+    .mobile-overlay:not(.hidden) { display:block; }
+    .app-main { padding:16px 12px !important; }
 }
 @media (min-width: 768px) { .mobile-overlay { display:none !important; } }

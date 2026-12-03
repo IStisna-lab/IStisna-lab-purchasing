@@ -65,7 +65,7 @@ class OrderCrudTest extends TestCase
             ->assertRedirect('/order');
 
         $this->assertDatabaseHas('orders', [
-            'status' => Order::STATUS_WAITING_PURCHASING,
+            'status' => Order::STATUS_WAITING_PIC_APPROVAL,
             'project_name' => 'Maintenance AC',
         ]);
 
@@ -96,7 +96,7 @@ class OrderCrudTest extends TestCase
         $response = $this->actingAs($pic)
             ->get('/order/create')
             ->assertStatus(200)
-            ->assertSee('Simpan & Kirim ke Purchasing', false)
+            ->assertSee('Simpan & Kirim ke PIC Approval', false)
             ->assertSee('id="btnSaveAndSendGudang" disabled', false);
 
         // Tombol pengiriman ke Purchasing memakai action submit (bukan draft),
@@ -114,7 +114,7 @@ class OrderCrudTest extends TestCase
 
         $order = Order::where('project_name', 'Maintenance AC')->firstOrFail();
 
-        $this->assertSame(Order::STATUS_WAITING_PURCHASING, $order->status);
+        $this->assertSame(Order::STATUS_WAITING_PIC_APPROVAL, $order->status);
         $this->assertSame(0, (int) $order->is_purchasing_approved);
         $this->assertSame(0, (int) $order->items->first()->is_gudang_approved);
     }
@@ -343,7 +343,7 @@ class OrderCrudTest extends TestCase
             ->get('/order/create')
             ->assertOk()
             ->assertSee('data-search="Achmad Syarif Hidayat 041.6.0484.23 ASH"', false)
-            ->assertSee("Achmad Syarif Hidayat (Software Engineering · {$pic->id})");
+            ->assertSee("Achmad Syarif Hidayat (Software Engineering · {$pic->id_number})");
     }
 
     public function test_order_update_policy_encodes_edit_asymmetry(): void
@@ -657,7 +657,7 @@ class OrderCrudTest extends TestCase
         $order = Order::where('project_name', 'Maintenance AC')->firstOrFail();
         $this->assertDatabaseHas('order_status_histories', [
             'order_id' => $order->id,
-            'status' => Order::STATUS_WAITING_PURCHASING,
+            'status' => Order::STATUS_WAITING_PIC_APPROVAL,
         ]);
     }
 
@@ -681,9 +681,9 @@ class OrderCrudTest extends TestCase
             'price' => 10000, 'qty' => 1, 'total' => 10000, 'is_gudang_approved' => 0,
         ]);
 
-        // Purchasing melihat order menunggu cek barang; gudang tetap melihatnya di /order (view-only) namun diblokir di /cek-barang.
+        // Purchasing dan gudang sama-sama melihat order di /cek-barang (gudang hanya view-only) dan di /order.
         $this->actingAs($purchase)->get('/cek-barang')->assertOk()->assertSee('ORD-CEK-1');
-        $this->actingAs($gudang)->get('/cek-barang')->assertRedirect('/order');
+        $this->actingAs($gudang)->get('/cek-barang')->assertOk()->assertSee('ORD-CEK-1');
         $this->actingAs($gudang)->get('/order')->assertSee('ORD-CEK-1');
     }
 

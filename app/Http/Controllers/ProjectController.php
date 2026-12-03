@@ -14,21 +14,36 @@ class ProjectController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Order::query()
-            ->visibleTo(Auth::user())
+        $user = $this->currentUser();
+        $projectNamesQuery = Order::query()
+            ->visibleTo($user)
             ->where('project_type', 'Project')
             ->whereNotNull('project_name')
             ->where('project_name', '!=', '');
 
         if ($request->filled('q')) {
             $searchTerm = $this->escapeLikeWildcard($request->q);
-            $query->where('project_name', 'like', '%'.$searchTerm.'%');
+            $projectNamesQuery->where('project_name', 'like', '%'.$searchTerm.'%');
         }
 
-        $projects = $query
+        $projectNames = $projectNamesQuery
+            ->distinct()
+            ->orderBy('project_name')
+            ->pluck('project_name');
+
+        if ($projectNames->isEmpty()) {
+            $projects = collect();
+
+            return view('project.project', compact('projects'));
+        }
+
+        // Hitung total order & total real dari order Project maupun Maintenance terkait.
+        $projects = Order::query()
+            ->visibleTo($user)
+            ->whereIn('project_type', ['Project', Order::PROJECT_TYPE_LINKED])
+            ->whereIn('project_name', $projectNames)
             ->selectRaw('project_name')
             ->selectRaw('COUNT(*) as orders_count')
-            ->selectRaw('COALESCE(SUM(COALESCE(grand_total, 0)), 0) as total_est')
             ->selectRaw('COALESCE(SUM(COALESCE(grand_total_deal, grand_total, 0)), 0) as total_value')
             ->selectRaw('MAX(id) as last_order_id')
             ->groupBy('project_name')
@@ -43,7 +58,7 @@ class ProjectController extends Controller
         $name = urldecode((string) $name);
 
         $baseQuery = Order::query()
-            ->visibleTo(Auth::user())
+            ->visibleTo($this->currentUser())
             ->where('project_type', 'Project')
             ->where('project_name', $name);
 
@@ -66,15 +81,40 @@ class ProjectController extends Controller
             abort(404);
         }
 
-        $changeNotices = Order::changeNoticesFor($orders->getCollection(), Auth::id());
+        $maintenanceBase = Order::query()
+            ->visibleTo($this->currentUser())
+            ->where('project_type', Order::PROJECT_TYPE_LINKED)
+            ->where('project_name', $name);
+
+        $maintenanceTotals = (clone $maintenanceBase)
+            ->selectRaw('COALESCE(SUM(COALESCE(grand_total, 0)), 0) as est_total')
+            ->selectRaw('COALESCE(SUM(COALESCE(grand_total_deal, grand_total, 0)), 0) as real_total')
+            ->first();
+
+        $maintenanceEstTotal = (float) ($maintenanceTotals->est_total ?? 0);
+        $maintenanceGrandTotal = (float) ($maintenanceTotals->real_total ?? 0);
+        $maintenanceSelisih = $maintenanceGrandTotal - $maintenanceEstTotal;
+
+        $maintenanceOrders = (clone $maintenanceBase)
+            ->with(['orderer', 'picApproved', 'items'])
+            ->orderByDesc('id')
+            ->paginate(10, ['*'], 'maintenance_page')
+            ->appends($request->all());
+
+        $allOrdersForNotices = $orders->getCollection()->concat($maintenanceOrders->getCollection());
+        $changeNotices = Order::changeNoticesFor($allOrdersForNotices, Auth::id());
 
         return view('project.project_detail', compact(
             'orders',
+            'maintenanceOrders',
             'name',
             'changeNotices',
             'projectEstTotal',
             'projectGrandTotal',
             'projectSelisih',
+            'maintenanceEstTotal',
+            'maintenanceGrandTotal',
+            'maintenanceSelisih',
         ));
     }
 }

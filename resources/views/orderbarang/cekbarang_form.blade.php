@@ -4,14 +4,14 @@
 
 @section('content')
     {{-- =====================================================================
-         HALAMAN FORM CEK BARANG — 2 pihak: Purchasing (Kondisi Barang) & PIC (Kondisi Fungsi).
-         Tiap role hanya bisa mengisi kolomnya sendiri; kolom role lain read-only.
+         HALAMAN FORM CEK BARANG — 2 bagian: Kondisi Barang & Kondisi Fungsi (Pemesan).
+         Setiap user boleh mengisi bagian mana pun yang belum terisi (bukan role tertentu),
+         sehingga cek kondisi bisa diisi oleh 2 orang yang berbeda. Kolom bagian lain read-only.
          Harga hanya menampilkan Harga Deal (tidak menampilkan Harga Estimasi).
          ===================================================================== --}}
     @php
         $authUser = auth()->user();
         $isAdmin = (bool) $authUser?->hasRole('admin');
-        $roleLabel = $authUser?->roleLabels() ?: 'User';
         $canEditPurchasing = in_array('purchasing', $editableBlocks, true);
         $canEditPic = in_array('pemesan', $editableBlocks, true);
     @endphp
@@ -41,7 +41,7 @@
                 <span class="material-symbols-outlined text-white/80 text-lg">account_circle</span>
                 <div class="leading-tight">
                     <p class="text-[10px] uppercase tracking-widest text-white/60">Anda mengisi sebagai</p>
-                    <p class="text-sm font-semibold text-white">{{ $roleLabel }}</p>
+                    <p class="text-sm font-semibold text-white">{{ $authUser->full_name ?? $authUser->name ?? 'User' }}</p>
                 </div>
             </div>
         </div>
@@ -111,12 +111,16 @@
                 <p class="text-sm font-semibold text-slate-800">{{ $order->project_name ?? '-' }}</p>
             </div>
             <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-200/70">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">PIC</label>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Pemesan</label>
                 <p class="text-sm font-semibold text-slate-800">{{ $order->orderer->full_name ?? $order->ordered_by }}</p>
             </div>
             <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-200/70">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">PIC Approved</label>
                 <p class="text-sm font-semibold text-slate-800">{{ $order->picApproved->full_name ?? '-' }}</p>
+            </div>
+            <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-200/70">
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Cabang</label>
+                <p class="text-sm font-semibold text-slate-800">{{ $order->branchLabel() }}</p>
             </div>
         </div>
     </div>
@@ -146,15 +150,15 @@
                             <th rowspan="2" class="px-3 py-3 min-w-[140px] border-r border-blue-900/40 whitespace-nowrap">Tanggal Pembelian</th>
                             <th rowspan="2" class="px-3.5 py-3 min-w-[145px] border-r border-blue-900/40">Supplier</th>
                             <th rowspan="2" class="px-3 py-3 min-w-[140px] border-r border-blue-900/40 whitespace-nowrap">Tanggal Datang</th>
-                            <th colspan="2" class="px-3 py-2 text-center border-b border-r border-blue-900/40">Kondisi Barang</th>
+                            <th colspan="2" class="px-3 py-2 text-center border-b border-r border-blue-900/40">Status</th>
                             <th rowspan="2" class="px-3 py-3 min-w-[110px] border-r border-blue-900/40">Jenis</th>
-                            <th rowspan="2" class="px-3 py-3 min-w-[125px] border-r border-blue-900/40">PIC</th>
+                            <th rowspan="2" class="px-3 py-3 min-w-[125px] border-r border-blue-900/40">Pemesan</th>
                             <th rowspan="2" class="px-3.5 py-3 text-right min-w-[120px] border-r border-blue-900/40 whitespace-nowrap">Harga Satuan</th>
                             <th rowspan="2" class="px-3.5 py-3 text-right min-w-[130px] whitespace-nowrap">Harga Total</th>
                         </tr>
                         <tr class="bg-[#162b5d] border-b border-blue-900/50 text-[10px] font-bold text-white uppercase tracking-wider">
-                            <th class="px-3 py-2 min-w-[185px] border-r border-blue-900/40 text-center">Barang (Purchasing)</th>
-                            <th class="px-3 py-2 min-w-[185px] border-r border-blue-900/40 text-center">Fungsi (PIC)</th>
+                            <th class="px-3 py-2 min-w-[185px] border-r border-blue-900/40 text-center">Barang</th>
+                            <th class="px-3 py-2 min-w-[185px] border-r border-blue-900/40 text-center">Fungsi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -220,7 +224,7 @@
                                     @endif
                                 </td>
 
-                                {{-- Kolom Kondisi Barang (Purchasing) --}}
+                                {{-- Kolom Kondisi Barang --}}
                                 <td class="px-3 py-3.5 bg-sky-50/20">
                                     @php
                                         $purIsGood = in_array($purchasingVal, ['Baik', 'Valid'], true);
@@ -258,7 +262,13 @@
                                         @endphp
                                         <div class="space-y-1">
                                             <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold {{ !$purFilled ? 'bg-slate-50 border-slate-200 text-slate-400' : ($purGood ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700') }}">
-                                                <input type="checkbox" disabled {{ $purGood ? 'checked' : '' }} class="w-3.5 h-3.5 rounded accent-emerald-600">
+                                                @if ($purGood)
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-emerald-600" style="font-variation-settings:'FILL' 1">check_box</span>
+                                                @elseif ($purFilled)
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-rose-500">disabled_by_default</span>
+                                                @else
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-slate-400">check_box_outline_blank</span>
+                                                @endif
                                                 <span>{{ $purReadonlyText }}</span>
                                             </div>
                                             @if ($item->keterangan_purchasing)
@@ -268,7 +278,7 @@
                                     @endif
                                 </td>
 
-                                {{-- Kolom Kondisi Fungsi (PIC) --}}
+                                {{-- Kolom Kondisi Fungsi (Pemesan) --}}
                                 <td class="px-3 py-3.5 bg-indigo-50/15">
                                     @if ($canEditPic)
                                         <div class="space-y-2">
@@ -297,7 +307,13 @@
                                         @endphp
                                         <div class="space-y-1">
                                             <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold {{ !$picFilled ? 'bg-slate-50 border-slate-200 text-slate-400' : ($picGood ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700') }}">
-                                                <input type="checkbox" disabled {{ $picGood ? 'checked' : '' }} class="w-3.5 h-3.5 rounded accent-emerald-600">
+                                                @if ($picGood)
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-emerald-600" style="font-variation-settings:'FILL' 1">check_box</span>
+                                                @elseif ($picFilled)
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-rose-500">disabled_by_default</span>
+                                                @else
+                                                    <span class="material-symbols-outlined text-[16px] leading-none text-slate-400">check_box_outline_blank</span>
+                                                @endif
                                                 <span>{{ $picFilled ? ($picGood ? 'Berfungsi' : $item->kondisi_pemesan) : 'Belum diisi' }}</span>
                                             </div>
                                             @if ($item->keterangan_pemesan)
@@ -354,25 +370,30 @@
                 @php
                     $picSigned = $order->hasChecked('pemesan');
                     $purSigned = $order->hasChecked('purchasing');
-                    $picFormTtd = $picSigned ? $order->pemesanCheckedBy?->ttdUrl() : null;
-                    $purFormTtd = $purSigned ? $order->purchasingCheckedBy?->ttdUrl() : null;
+                    $pemesanDisplayUser = $order->orderer ?? $order->pemesanCheckedBy;
+                    $purCheckedUser = $order->purchasingCheckedBy;
+                    $purchasingDisplayUser = ($purCheckedUser && $purCheckedUser->hasAnyRole(['purchase', 'admin']))
+                        ? $purCheckedUser
+                        : ($order->gudangCheckedBy ?? $order->defaultBranchUserForRole('purchase') ?? $purCheckedUser);
+                    $picFormTtd = $picSigned ? ($pemesanDisplayUser?->ttdUrl() ?? $order->pemesanCheckedBy?->ttdUrl()) : null;
+                    $purFormTtd = $purSigned ? $purchasingDisplayUser?->ttdUrl() : null;
                 @endphp
-                {{-- Tanda Tangan PIC --}}
+                {{-- Tanda Tangan Pemesan --}}
                 <div class="border border-dashed border-slate-300 rounded-xl p-5 text-center bg-slate-50/50">
                     <div class="flex items-center justify-center gap-2 mb-2">
-                        <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500">PIC</p>
+                        <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500">Pemesan</p>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border {{ $picSigned ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-100 border-slate-200 text-slate-500' }}">
                             {{ $picSigned ? 'Sudah Dicek' : 'Belum Dicek' }}
                         </span>
                     </div>
                     <div class="h-16 flex items-center justify-center">
                         @if ($picFormTtd)
-                            <img src="{{ $picFormTtd }}" alt="TTD PIC" class="max-h-14 max-w-[160px] object-contain mx-auto">
+                            <img src="{{ $picFormTtd }}" alt="TTD Pemesan" class="max-h-14 max-w-[160px] object-contain mx-auto">
                         @endif
                     </div>
                     <div class="mt-2 border-t border-slate-200 pt-3">
                         <p class="font-semibold text-sm text-slate-900">
-                            {{ $order->pemesanCheckedBy->full_name ?? ($order->orderer->full_name ?? '-') }}
+                            {{ $pemesanDisplayUser->full_name ?? '-' }}
                         </p>
                         @if ($order->pemesan_checked_at)
                             @php $picAt = \Carbon\Carbon::parse($order->pemesan_checked_at)->timezone('Asia/Jakarta'); @endphp
@@ -398,7 +419,7 @@
                     </div>
                     <div class="mt-2 border-t border-slate-200 pt-3">
                         <p class="font-semibold text-sm text-slate-900">
-                            {{ $order->purchasingCheckedBy->full_name ?? 'Belum Dicek' }}
+                            {{ $purchasingDisplayUser->full_name ?? '-' }}
                         </p>
                         @if ($order->purchasing_checked_at)
                             @php $purAt = \Carbon\Carbon::parse($order->purchasing_checked_at)->timezone('Asia/Jakarta'); @endphp
@@ -422,7 +443,7 @@
                 <button type="button" onclick="openConfirmCekModal()"
                     class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#052659] hover:bg-[#5482B4] transition-colors text-white rounded-xl text-sm font-semibold shadow-xs cursor-pointer">
                     <span class="material-symbols-outlined text-lg">save</span>
-                    {{ $isAdmin ? 'Simpan Semua Bagian' : 'Simpan Bagian ' . $roleLabel }}
+                    {{ $isAdmin ? 'Simpan Semua Bagian' : 'Simpan Bagian Anda' }}
                 </button>
             @else
                 <span class="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-sm font-semibold">
@@ -501,8 +522,8 @@
                         label.textContent = cb.dataset.goodLabel || 'Baik';
                     } else {
                         wrap.classList.remove('border-emerald-300', 'bg-emerald-50/80', 'text-emerald-800', 'border-slate-300', 'bg-white', 'text-slate-700');
-                        wrap.classList.add('border-rose-300', 'bg-rose-50/80', 'text-rose-800');
-                        label.textContent = cb.dataset.badLabel || 'Bermasalah';
+                        wrap.classList.add('border-slate-300', 'bg-white', 'text-slate-700');
+                        label.textContent = cb.dataset.badLabel || 'Tidak Baik';
                     }
                 };
                 cb.addEventListener('change', sync);

@@ -39,6 +39,8 @@ class Order extends Model
     /** Status workflow order (satu-satunya sumber kebenaran untuk string status). */
     public const STATUS_DRAFT = 'Draft';
 
+    public const STATUS_WAITING_PIC_APPROVAL = 'Menunggu PIC Approval';
+
     public const STATUS_WAITING_GUDANG = 'Menunggu Gudang';
 
     public const STATUS_WAITING_PURCHASING = 'Menunggu Purchasing';
@@ -56,6 +58,7 @@ class Order extends Model
 
     public const STATUSES = [
         self::STATUS_DRAFT,
+        self::STATUS_WAITING_PIC_APPROVAL,
         self::STATUS_WAITING_GUDANG,
         self::STATUS_WAITING_PURCHASING,
         self::STATUS_WAITING_FINANCE,
@@ -263,7 +266,7 @@ class Order extends Model
      */
     public const CEK_BLOCK_CONFIG = [
         'purchasing' => [
-            'label' => 'Purchasing',
+            'label' => 'Barang',
             'subtitle' => 'Kondisi Barang',
             'kondisi' => 'kondisi_purchasing',
             'keterangan' => 'keterangan_purchasing',
@@ -274,7 +277,7 @@ class Order extends Model
             'good' => ['Baik', 'Valid'],
         ],
         'pemesan' => [
-            'label' => 'PIC',
+            'label' => 'Fungsi',
             'subtitle' => 'Kondisi Fungsi',
             'kondisi' => 'kondisi_pemesan',
             'keterangan' => 'keterangan_pemesan',
@@ -320,36 +323,42 @@ class Order extends Model
 
     /**
      * Cabang operasional order berdasarkan tujuan pengiriman (`deliver_to`).
-     * Tujuan yang mengandung "Bandung" masuk tim Bandung; selain itu ("Jakarta", "Semarang", "Lainnya", dst.) masuk tim Jakarta.
-     * Bila `deliver_to` kosong (data lama), ikuti default warehouse konfigurasi (`bandung`).
+     * Hanya "Bandung" dan "Jakarta" yang mengikat ke cabang masing-masing;
+     * tujuan lain ("Semarang", "Lainnya", dst.) bernilai null (bebas / dapat diproses semua cabang).
      */
-    public function branch(): string
+    public function branch(): ?string
     {
         $deliverTo = mb_strtolower(trim((string) ($this->deliver_to ?? '')));
         if ($deliverTo === '') {
-            $fallback = mb_strtolower(trim((string) config('inventory.default_warehouse', User::BRANCH_BANDUNG)));
-
-            return $fallback === User::BRANCH_JAKARTA ? User::BRANCH_JAKARTA : User::BRANCH_BANDUNG;
+            return null;
         }
 
-        return str_contains($deliverTo, 'bandung')
-            ? User::BRANCH_BANDUNG
-            : User::BRANCH_JAKARTA;
+        if (str_contains($deliverTo, 'bandung')) {
+            return User::BRANCH_BANDUNG;
+        }
+
+        if (str_contains($deliverTo, 'jakarta')) {
+            return User::BRANCH_JAKARTA;
+        }
+
+        return null;
     }
 
     public function branchLabel(): string
     {
-        return User::BRANCH_LABELS[$this->branch()] ?? 'Jakarta';
+        return User::BRANCH_LABELS[$this->branch() ?? ''] ?? 'Bebas (Semua Cabang)';
     }
 
     /**
-     * Ambil kandidat default user untuk role tertentu sesuai cabang order.
+     * Ambil kandidat default user untuk role tertentu sesuai cabang order (atau siapa saja bila bebas).
      */
     public function defaultBranchUserForRole(string $role): ?User
     {
+        $branch = $this->branch();
+
         return User::query()
             ->withRole($role)
-            ->inBranch($this->branch())
+            ->when($branch !== null, fn (Builder $q) => $q->inBranch($branch))
             ->orderBy('full_name')
             ->first();
     }
@@ -380,7 +389,11 @@ class Order extends Model
             }
 
             if ($user->hasRole('pic') || ! $user->hasAnyRole(['gudang', 'purchase', 'keuangan'])) {
-                $q->orWhere('ordered_by', $user->id);
+                $q->orWhere('ordered_by', $user->id)
+                    ->orWhere(function (Builder $pq) use ($user) {
+                        $pq->where('pic_approved', $user->id)
+                            ->where('status', '!=', self::STATUS_DRAFT);
+                    });
             }
         });
     }

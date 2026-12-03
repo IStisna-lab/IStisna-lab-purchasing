@@ -16,7 +16,7 @@ class InventoryStockController extends Controller
      */
     public function show(Request $request, InventoryStockService $inventory): JsonResponse
     {
-        if (! Auth::user()?->hasAnyRole(['admin', 'purchase'])) {
+        if (! $this->currentUser()?->hasAnyRole(['admin', 'purchase'])) {
             return response()->json(['message' => 'Akses ditolak.'], 403);
         }
 
@@ -45,7 +45,7 @@ class InventoryStockController extends Controller
      */
     public function catalog(Request $request, InventoryStockService $inventory): JsonResponse
     {
-        if (! Auth::user()?->hasAnyRole(['admin', 'pic', 'gudang', 'purchase'])) {
+        if (! $this->currentUser()?->hasAnyRole(['admin', 'pic', 'gudang', 'purchase'])) {
             return response()->json(['message' => 'Akses ditolak.'], 403);
         }
 

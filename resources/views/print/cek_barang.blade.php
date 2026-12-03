@@ -58,7 +58,7 @@
             <div class="info-item-value">{{ $order->project_name ?: '-' }}</div>
         </div>
         <div>
-            <div class="info-item-label">PIC</div>
+            <div class="info-item-label">Pemesan</div>
             <div class="info-item-value">{{ $order->orderer->full_name ?? $order->ordered_by ?? '-' }}</div>
         </div>
         <div>
@@ -83,15 +83,15 @@
                 <th rowspan="2" class="nowrap">Tgl Beli</th>
                 <th rowspan="2">Supplier</th>
                 <th rowspan="2" class="nowrap">Tgl Datang</th>
-                <th colspan="2" class="text-center">Kondisi Barang</th>
+                <th colspan="2" class="text-center">Status</th>
                 <th rowspan="2">Jenis</th>
-                <th rowspan="2">PIC</th>
+                <th rowspan="2">Pemesan</th>
                 <th rowspan="2" class="text-right nowrap">Harga Satuan</th>
                 <th rowspan="2" class="text-right nowrap">Harga Total</th>
             </tr>
             <tr>
-                <th class="text-center">Barang (Purchasing)</th>
-                <th class="text-center">Fungsi (PIC)</th>
+                <th class="text-center">Barang</th>
+                <th class="text-center">Fungsi</th>
             </tr>
         </thead>
         <tbody>
@@ -176,21 +176,24 @@
     @php
         $pemesanAt = $order->pemesan_checked_at ? \Carbon\Carbon::parse($order->pemesan_checked_at)->timezone('Asia/Jakarta') : null;
         $purchasingAt = $order->purchasing_checked_at ? \Carbon\Carbon::parse($order->purchasing_checked_at)->timezone('Asia/Jakarta') : null;
-        $pemesanTtd = $pemesanAt ? $order->pemesanCheckedBy?->ttdUrl() : null;
-        $purchasingTtd = $purchasingAt ? $order->purchasingCheckedBy?->ttdUrl() : null;
-        $cekBranchPur = \App\Models\User::query()->withRole('purchase')->inBranch($order->branch())->orderBy('full_name')->get(['id', 'full_name']);
-        $cekPurFallback = $cekBranchPur->count() === 1 ? $cekBranchPur->first()->full_name : ('Tim Purchasing (' . $order->branchLabel() . ')');
+        $pemesanPrintUser = $order->orderer ?? $order->pemesanCheckedBy;
+        $purCheckedPrint = $order->purchasingCheckedBy;
+        $purchasingPrintUser = ($purCheckedPrint && $purCheckedPrint->hasAnyRole(['purchase', 'admin']))
+            ? $purCheckedPrint
+            : ($order->gudangCheckedBy ?? $order->defaultBranchUserForRole('purchase') ?? $purCheckedPrint);
+        $pemesanTtd = $pemesanAt ? ($pemesanPrintUser?->ttdUrl() ?? $order->pemesanCheckedBy?->ttdUrl()) : null;
+        $purchasingTtd = $purchasingAt ? $purchasingPrintUser?->ttdUrl() : null;
     @endphp
     <div class="section-heading">Tanda Tangan</div>
     <div class="signatures signatures-2" style="margin-top: 10px;">
         <div class="sig-box">
-            <div class="sig-role">PIC</div>
+            <div class="sig-role">Pemesan</div>
             <div class="sig-space">
                 @if ($pemesanTtd)
-                    <img src="{{ $pemesanTtd }}" alt="TTD PIC" class="sig-img" onerror="this.style.display='none'">
+                    <img src="{{ $pemesanTtd }}" alt="TTD Pemesan" class="sig-img" onerror="this.style.display='none'">
                 @endif
             </div>
-            <div class="sig-line">{{ $order->pemesanCheckedBy->full_name ?? ($order->orderer->full_name ?? '-') }}</div>
+            <div class="sig-line">{{ $pemesanPrintUser->full_name ?? '-' }}</div>
             @if ($pemesanAt)
                 <div class="sig-sub">
                     Tanggal: {{ $pemesanAt->format('d/m/Y') }} · Waktu: {{ $pemesanAt->format('H:i') }} WIB
@@ -204,7 +207,7 @@
                     <img src="{{ $purchasingTtd }}" alt="TTD Purchasing" class="sig-img" onerror="this.style.display='none'">
                 @endif
             </div>
-            <div class="sig-line">{{ $order->purchasingCheckedBy->full_name ?? $cekPurFallback }}</div>
+            <div class="sig-line">{{ $purchasingPrintUser->full_name ?? '-' }}</div>
             @if ($purchasingAt)
                 <div class="sig-sub">
                     Tanggal: {{ $purchasingAt->format('d/m/Y') }} · Waktu: {{ $purchasingAt->format('H:i') }} WIB

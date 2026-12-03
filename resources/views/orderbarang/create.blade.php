@@ -72,16 +72,17 @@
         );
 
         // Hak aksi workflow (Setuju/Tolak/Kirim): hanya di halaman detail (read-only) dan sesuai cabang order.
-        $canActGudang   = false;
-        $canActPurchase = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('purchase') && $matchesOrderBranch && in_array($order->status, [\App\Models\Order::STATUS_WAITING_PURCHASING, \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL], true);
-        $canActFinance  = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('keuangan') && $matchesOrderBranch && $order->status === \App\Models\Order::STATUS_WAITING_FINANCE && $order->is_finance_approved == 0;
+        $canActGudang      = false;
+        $canActPicApproval = $isReadOnly && isset($order) && $authUser && $authUser->can('picApprove', $order);
+        $canActPurchase    = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('purchase') && $matchesOrderBranch && in_array($order->status, [\App\Models\Order::STATUS_WAITING_PURCHASING, \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL], true);
+        $canActFinance     = $isReadOnly && isset($order) && (bool) $authUser?->hasRole('keuangan') && $matchesOrderBranch && $order->status === \App\Models\Order::STATUS_WAITING_FINANCE && $order->is_finance_approved == 0;
 
         // PIC/Admin bisa kirim order ke Gudang hanya dari halaman detail (Draft saja; Ditolak harus edit dulu)
         $canKirimGudang = $isReadOnly && isset($order) && (bool) $authUser?->hasAnyRole(['admin', 'pic']) && $order->status === \App\Models\Order::STATUS_DRAFT;
 
-        // Parsing project_type & project_name dari order
-        $projectType = '';
-        $projectNameValue = '';
+        // Parsing project_type & project_name dari order (atau query prefill pada order baru)
+        $projectType = $prefillProjectType ?? '';
+        $projectNameValue = $prefillProjectName ?? '';
         if (isset($order)) {
             $projectType = $order->project_type ?? '';
             $projectNameValue = $order->project_name ?? '';
@@ -135,7 +136,7 @@
             @php
                 $st = $order->status;
                 $isRejectedOrder = $st === \App\Models\Order::STATUS_REJECTED;
-                $step1State = $st === \App\Models\Order::STATUS_DRAFT ? 'active' : 'done';
+                $step1State = in_array($st, [\App\Models\Order::STATUS_DRAFT, \App\Models\Order::STATUS_WAITING_PIC_APPROVAL], true) ? 'active' : 'done';
                 $step2State = match (true) {
                     in_array($st, [\App\Models\Order::STATUS_WAITING_FINANCE, \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL, \App\Models\Order::STATUS_DONE, \App\Models\Order::STATUS_ARRIVED], true) => 'done',
                     $st === \App\Models\Order::STATUS_WAITING_PURCHASING || $st === \App\Models\Order::STATUS_WAITING_GUDANG => 'active',
@@ -157,7 +158,7 @@
                     default => 'pending',
                 };
                 $workflowSteps = [
-                    ['num' => 1, 'label' => 'Pemesan', 'state' => $step1State],
+                    ['num' => 1, 'label' => $st === \App\Models\Order::STATUS_WAITING_PIC_APPROVAL ? 'PIC Approval' : 'Pemesan', 'state' => $step1State],
                     ['num' => 2, 'label' => 'Purchasing', 'state' => $step2State],
                     ['num' => 3, 'label' => 'Keuangan', 'state' => $step3State],
                     ['num' => 4, 'label' => $st === \App\Models\Order::STATUS_WAITING_PURCHASING_FINAL ? 'Purchasing (Final)' : 'Cek Barang', 'state' => $step4State],
@@ -298,8 +299,8 @@
                             </div>
                         </div>
 
-                        {{-- 4-Column Metadata Strip --}}
-                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
+                        {{-- 5-Column Metadata Strip --}}
+                        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-slate-100">
                             <div>
                                 <span class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Tanggal Order</span>
                                 <p class="text-sm font-semibold text-slate-800">{{ \Carbon\Carbon::parse($order->tanggal_order)->format('d/m/Y') }}</p>
@@ -313,8 +314,12 @@
                                 <p class="text-sm font-semibold text-slate-800">{{ $order->deliver_date ? \Carbon\Carbon::parse($order->deliver_date)->format('d/m/Y') : '-' }}</p>
                             </div>
                             <div>
-                                <span class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Deliver To</span>
+                                <span class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Delivery To</span>
                                 <p class="text-sm font-semibold text-slate-800">{{ $order->deliver_to ?: '-' }}</p>
+                            </div>
+                            <div>
+                                <span class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Cabang</span>
+                                <p class="text-sm font-semibold text-slate-800">{{ $order->branchLabel() }}</p>
                             </div>
                         </div>
 
@@ -343,7 +348,7 @@
                                         <p class="text-sm font-semibold text-slate-800 truncate">{{ $order->picApproved->full_name ?? '-' }}</p>
                                         @if ($order->picApproved)
                                             <p class="text-[11px] text-slate-500 truncate">
-                                                {{ $order->picApproved->position_name ? $order->picApproved->position_name . ' · ' : '' }}{{ $order->picApproved->id }}
+                                                {{ $order->picApproved->position_name ? $order->picApproved->position_name . ' · ' : '' }}{{ $order->picApproved->id_number }}
                                             </p>
                                         @endif
                                     </div>
@@ -426,6 +431,20 @@
                                     </select>
                                 </div>
 
+                                {{-- Jenis Project: dropdown pilih project yang ada atau ketik nama project baru --}}
+                                <div id="projectNameProjectWrap" class="hidden">
+                                    <select name="project_name" id="projectNameProjectSelect" required data-create="true"
+                                        class="searchable-select w-full">
+                                        <option value="" {{ !$projectNameValue ? 'selected' : '' }}>Pilih project atau ketik nama project baru...</option>
+                                        @foreach ($projectNames as $projectName)
+                                            <option value="{{ $projectName }}" {{ $projectNameValue === $projectName ? 'selected' : '' }}>{{ $projectName }}</option>
+                                        @endforeach
+                                        @if ($projectNameValue !== '' && ! $projectNames->contains($projectNameValue))
+                                            <option value="{{ $projectNameValue }}" selected>{{ $projectNameValue }}</option>
+                                        @endif
+                                    </select>
+                                </div>
+
                                 {{-- Jenis lain: ketik manual --}}
                                 <input type="text" name="project_name" id="projectNameInput" required
                                     value="{{ $projectNameValue }}"
@@ -468,7 +487,7 @@
                                     $isDeliverToOther = $currentDeliverTo !== '' && ! in_array($currentDeliverTo, $deliverToPresets, true);
                                 @endphp
                                 <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                                    Deliver To <span class="text-red-500">*</span>
+                                    Delivery To <span class="text-red-500">*</span>
                                 </label>
                                 <div class="flex gap-1 p-1 bg-gray-100 rounded-lg">
                                     @foreach(['Bandung', 'Jakarta', 'Semarang', 'Lainnya'] as $city)
@@ -525,7 +544,7 @@
                                                 ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))
                                                 ->implode('');
                                             $searchText = trim($user->full_name.' '.$user->id_number.' '.$initials);
-                                            $picMeta = trim(($user->position_name ? $user->position_name.' · ' : '').$user->id);
+                                            $picMeta = trim(($user->position_name ? $user->position_name.' · ' : '').$user->id_number);
                                         @endphp
                                         <option value="{{ $user->id }}"
                                             data-search="{{ $searchText }}"

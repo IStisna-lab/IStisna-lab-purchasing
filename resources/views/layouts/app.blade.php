@@ -22,7 +22,7 @@
     <div id="mobile-overlay" class="mobile-overlay hidden fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-sm" onclick="window.closeSidebar && window.closeSidebar()"></div>
     <div class="pt-[64px] flex h-screen overflow-hidden">
         @include('partials.sidebar')
-        <main id="app-content" class="app-main flex-1 p-7 overflow-y-auto w-full">
+        <main id="app-content" class="app-main flex-1 p-4 sm:p-7 overflow-y-auto overflow-x-hidden w-full">
             @yield('content')
         </main>
     </div>

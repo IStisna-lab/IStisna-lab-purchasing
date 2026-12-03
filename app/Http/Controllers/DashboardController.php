@@ -13,11 +13,27 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         [$from, $to, $activePreset] = $this->resolveDateRange($request);
+        $selectedProject = trim((string) $request->input('project', ''));
 
         $visibleBase = Order::query()->visibleTo($user);
-        $base = clone $visibleBase;
+        // Ambil daftar project dari order bertipe "Project" (sama seperti menu Project di sidebar).
+        $projectOptions = (clone $visibleBase)
+            ->where('project_type', 'Project')
+            ->whereNotNull('project_name')
+            ->where('project_name', '!=', '')
+            ->where('project_name', '!=', '-')
+            ->distinct()
+            ->orderBy('project_name')
+            ->pluck('project_name');
+
+        $projectBase = clone $visibleBase;
+        if ($selectedProject !== '') {
+            $projectBase->where('project_name', $selectedProject);
+        }
+
+        $base = clone $projectBase;
 
         if ($from !== null) {
             $base->where('tanggal_order', '>=', $from);
@@ -46,12 +62,12 @@ class DashboardController extends Controller
         $totalValueCompact = $this->formatCompactRupiah($totalValue);
 
         $trendYear = $to !== null ? (int) substr($to, 0, 4) : (int) date('Y');
-        $monthlyTrend = $this->buildMonthlyTrend($visibleBase, $trendYear);
+        $monthlyTrend = $this->buildMonthlyTrend($projectBase, $trendYear);
         $maxMonthlyCount = max(1, max(array_column($monthlyTrend, 'count')));
 
         $recentActivities = OrderStatusHistory::query()
             ->with(['order', 'changer'])
-            ->whereIn('order_id', (clone $visibleBase)->select('id'))
+            ->whereIn('order_id', (clone $projectBase)->select('id'))
             ->orderByDesc('id')
             ->limit(6)
             ->get();
@@ -79,7 +95,7 @@ class DashboardController extends Controller
             Order::STATUS_WAITING_PURCHASING_FINAL,
         ];
 
-        $waitingOrders = (clone $visibleBase)
+        $waitingOrders = (clone $projectBase)
             ->whereIn('status', $waitingStatuses)
             ->get(['id', 'tanggal_order']);
 
@@ -141,6 +157,8 @@ class DashboardController extends Controller
             'from',
             'to',
             'activePreset',
+            'selectedProject',
+            'projectOptions',
             'staleOrders',
             'staleOrdersCount',
             'staleDays',

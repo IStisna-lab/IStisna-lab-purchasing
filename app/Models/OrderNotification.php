@@ -123,7 +123,7 @@ class OrderNotification extends Model
             $userIds = $userIds->merge(
                 User::query()
                     ->withAnyRole($branchRoles)
-                    ->inBranch($branch)
+                    ->when($branch !== null, fn (Builder $q) => $q->inBranch($branch))
                     ->pluck('id')
             );
         }

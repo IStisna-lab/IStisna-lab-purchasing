@@ -88,6 +88,11 @@
                             <span class="text-gray-300">&middot;</span>
                             <span class="material-symbols-outlined text-sm text-gray-400">verified_user</span>
                             <span>PIC: {{ $picName }}</span>
+                            <span class="text-gray-300">&middot;</span>
+                            <span class="inline-flex items-center gap-1">
+                                <span class="material-symbols-outlined text-sm text-gray-400">location_city</span>
+                                <span class="text-gray-700 font-medium">{{ $order->branchLabel() }}</span>
+                            </span>
                         </div>
                         <div class="text-xs text-gray-400 flex-shrink-0">
                             {{ $order->items_count }} item

@@ -72,12 +72,16 @@ class CekBarangTest extends TestCase
 
     public function test_allowed_roles_can_access_cek_barang_list(): void
     {
-        foreach (['admin', 'pic', 'purchase'] as $role) {
+        foreach (['admin', 'pic', 'purchase', 'gudang', 'keuangan'] as $role) {
             $user = $this->makeRole($role);
-            $this->actingAs($user)->get('/cek-barang')->assertStatus(200);
+            $response = $this->actingAs($user)->get('/cek-barang')->assertStatus(200);
+            if (in_array($role, ['gudang', 'keuangan'], true)) {
+                $response->assertSee('href="/cek-barang"', false)
+                    ->assertSee('href="/serah-terima"', false);
+            }
         }
 
-        foreach (['keuangan', 'gudang'] as $deniedRole) {
+        foreach (['staff'] as $deniedRole) {
             $user = $this->makeRole($deniedRole);
             $this->actingAs($user)->get('/cek-barang')->assertRedirect('/order');
         }
@@ -116,7 +120,14 @@ class CekBarangTest extends TestCase
         $this->actingAs($this->makeRole('admin'))->get("/cek-barang/{$order->id}")->assertStatus(200);
         $this->actingAs($this->makeRole('purchase'))->get("/cek-barang/{$order->id}")->assertStatus(200);
         $this->actingAs($pic)->get("/cek-barang/{$order->id}")->assertStatus(200);
-        $this->actingAs($this->makeRole('gudang'))->get("/cek-barang/{$order->id}")->assertRedirect('/order');
+        foreach (['gudang', 'keuangan'] as $viewOnlyRole) {
+            $this->actingAs($this->makeRole($viewOnlyRole))
+                ->get("/cek-barang/{$order->id}")
+                ->assertStatus(200)
+                ->assertDontSee('Simpan Bagian Anda')
+                ->assertDontSee('Simpan Semua Bagian')
+                ->assertDontSee('id="btnConfirmCekSubmit"', false);
+        }
     }
 
     public function test_pic_cannot_open_other_pic_order_form(): void
@@ -264,7 +275,7 @@ class CekBarangTest extends TestCase
         $purchase = $this->makeRole('purchase');
         $item = $order->items->first();
 
-        // Purchasing mengirim juga field pemesan -> harus diabaikan.
+        // 1 orang dapat mengisi kedua blok sekaligus selama belum ada yang terkunci
         $payload = array_merge($this->payload('purchasing', $order), [
             'kondisi_pemesan' => [$item->id => 'Tidak Sesuai'],
         ]);
@@ -277,10 +288,13 @@ class CekBarangTest extends TestCase
         $this->assertDatabaseHas('order_items', [
             'id' => $item->id,
             'kondisi_purchasing' => 'Baik',
-            'kondisi_pemesan' => null,
+            'kondisi_pemesan' => 'Tidak Sesuai',
         ]);
         $order->refresh();
-        $this->assertNull($order->pemesan_checked_at);
+        $this->assertNotNull($order->pemesan_checked_at);
+        $this->assertNotNull($order->purchasing_checked_at);
+        $this->assertSame($purchase->id, $order->pemesan_checked_by);
+        $this->assertSame($purchase->id, $order->purchasing_checked_by);
     }
 
     public function test_all_items_required_when_saving(): void
@@ -424,8 +438,8 @@ class CekBarangTest extends TestCase
             ->assertOk()
             ->assertSee('Tanggal Pembelian')
             ->assertSee('Tanggal Datang')
-            ->assertSee('Barang (Purchasing)')
-            ->assertSee('Fungsi (PIC)')
+            ->assertSee('Barang')
+            ->assertSee('Fungsi')
             ->assertSee('Tanda Tangan')
             ->assertSee('Harga Satuan')
             ->assertSee('Harga Total')
@@ -439,17 +453,20 @@ class CekBarangTest extends TestCase
         $this->assertStringContainsString("name=\"kondisi_purchasing[{$item->id}]\"", $html);
         $this->assertStringContainsString("name=\"tanggal_pembelian[{$item->id}]\"", $html);
         $this->assertStringContainsString("name=\"tanggal_datang[{$item->id}]\"", $html);
-        // Tanggal pembelian/datang kosong sampai diisi Purchasing
+        // Tanggal pembelian/datang kosong sampai diisi
         $this->assertStringNotContainsString('value="2026-11-20"', $html);
 
-        // PIC hanya bisa cek Fungsi dan melihat Tanda Tangan, tanpa input tanggal pembelian/datang
+        // Cek kondisi tidak dibatasi role tertentu: PIC juga melihat/mengisi bagian Purchasing (termasuk tanggal)
         $picHtml = $this->actingAs($pic)
             ->get("/cek-barang/{$order->id}")
             ->assertOk()
             ->assertSee('Tanda Tangan')
+            ->assertSee('Barang')
+            ->assertSee('Fungsi')
             ->getContent();
-        $this->assertStringNotContainsString("name=\"tanggal_pembelian[{$item->id}]\"", $picHtml);
-        $this->assertStringNotContainsString("name=\"tanggal_datang[{$item->id}]\"", $picHtml);
+        $this->assertStringContainsString("name=\"kondisi_pemesan[{$item->id}]\"", $picHtml);
+        $this->assertStringContainsString("name=\"tanggal_pembelian[{$item->id}]\"", $picHtml);
+        $this->assertStringContainsString("name=\"tanggal_datang[{$item->id}]\"", $picHtml);
 
         // Print report also displays deal prices only and omits estimated price/total
         $this->actingAs($purchase)
@@ -529,14 +546,14 @@ class CekBarangTest extends TestCase
             ->assertRedirect('/cek-barang')
             ->assertSessionHas('success');
 
-        // Saat dibuka lagi, tombol simpan tidak tampil (sudah terkunci)
+        // Bagian Purchasing sudah terisi; bagian Pemesan masih bisa diisi.
         $this->actingAs($purchase)
             ->get("/cek-barang/{$order->id}")
             ->assertOk()
-            ->assertSee('Sudah Dikonfirmasi')
-            ->assertDontSee('Simpan Bagian Purchasing');
+            ->assertSee('Simpan Bagian Anda')
+            ->assertDontSee('Sudah Dikonfirmasi');
 
-        // POST ulang oleh Purchasing ditolak dan data lama tidak tertimpa
+        // POST ulang bagian Purchasing ditolak dan data lama tidak tertimpa
         $this->actingAs($purchase)
             ->post("/cek-barang/{$order->id}/save", [
                 'tanggal_pembelian' => [$item->id => $tomorrow],
@@ -553,11 +570,11 @@ class CekBarangTest extends TestCase
             'keterangan_purchasing' => 'Kondisi bagus',
         ]);
 
-        // PIC tetap masih bisa mengisi bagiannya sendiri sekali
+        // PIC masih bisa mengisi bagian Pemesan (bagian Purchasing sudah terkunci)
         $this->actingAs($pic)
             ->get("/cek-barang/{$order->id}")
             ->assertOk()
-            ->assertSee('Simpan Bagian PIC');
+            ->assertSee('Simpan Bagian Anda');
 
         $this->actingAs($pic)
             ->post("/cek-barang/{$order->id}/save", [
@@ -666,5 +683,59 @@ class CekBarangTest extends TestCase
             ->assertRedirect('/cek-barang')
             ->assertSessionHas('success');
         $this->assertTrue($itemB->fresh()->isRejectedInArrivalCheck());
+    }
+
+    public function test_one_person_can_fill_both_cek_kondisi_blocks_or_two_people_from_their_own_accounts(): void
+    {
+        $pic = $this->makeRole('pic');
+        $purchase = $this->makeRole('purchase');
+        $orderA = $this->makeOrder(Order::STATUS_DONE, owner: $pic);
+        $itemA = $orderA->items->first();
+
+        // Skenario 1: 1 orang mengisi kedua blok (Barang & Fungsi) sekaligus
+        $this->actingAs($pic)
+            ->post("/cek-barang/{$orderA->id}/save", [
+                'kondisi_purchasing' => [$itemA->id => 'Baik'],
+                'kondisi_pemesan' => [$itemA->id => 'Sesuai'],
+            ])
+            ->assertRedirect('/cek-barang')
+            ->assertSessionHas('success');
+
+        $freshA = $orderA->fresh();
+        $this->assertSame($pic->id, $freshA->purchasing_checked_by);
+        $this->assertSame($pic->id, $freshA->pemesan_checked_by);
+        $this->assertNotNull($freshA->arrival_checked_at);
+
+        // Ketika 1 orang (Pemesan) mengisi kedua blok sekaligus, kotak TTD Purchasing tetap menampilkan nama Purchasing (bukan nama Pemesan)
+        $orderA->update(['gudang_approved_by' => $purchase->id]);
+        $this->actingAs($pic)
+            ->get("/cek-barang/{$orderA->id}")
+            ->assertOk()
+            ->assertSee('text-emerald-600', false)
+            ->assertSee($pic->full_name)
+            ->assertSee($purchase->full_name);
+
+        // Skenario 2: 2 orang mengisi masing-masing dari akun sendiri
+        $orderB = $this->makeOrder(Order::STATUS_DONE, owner: $pic);
+        $itemB = $orderB->items->first();
+
+        $this->actingAs($pic)
+            ->post("/cek-barang/{$orderB->id}/save", [
+                'kondisi_pemesan' => [$itemB->id => 'Sesuai'],
+            ])
+            ->assertRedirect('/cek-barang')
+            ->assertSessionHas('success');
+
+        $this->actingAs($purchase)
+            ->post("/cek-barang/{$orderB->id}/save", [
+                'kondisi_purchasing' => [$itemB->id => 'Baik'],
+            ])
+            ->assertRedirect('/cek-barang')
+            ->assertSessionHas('success');
+
+        $freshB = $orderB->fresh();
+        $this->assertSame($pic->id, $freshB->pemesan_checked_by);
+        $this->assertSame($purchase->id, $freshB->purchasing_checked_by);
+        $this->assertNotNull($freshB->arrival_checked_at);
     }
 }

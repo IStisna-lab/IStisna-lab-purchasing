@@ -21,7 +21,7 @@
             </button>
 
             <div id="notif-dropdown"
-                class="hidden absolute right-0 mt-2.5 w-80 sm:w-96 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50">
+                class="hidden fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-[68px] sm:top-auto sm:mt-2.5 w-auto sm:w-96 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50">
                 <div class="px-4 py-3 bg-[#052659] text-white flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-bold uppercase tracking-wider">Notifikasi</span>

@@ -65,6 +65,12 @@ class FullOrderScenariosTest extends TestCase
 
         $order = Order::latest('id')->firstOrFail()->fresh(['items']);
 
+        $this->actingAs($actors['picApprover'])
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
+
+        $order->refresh();
+
         foreach ($order->items as $item) {
             $this->actingAs($actors['purchase'])
                 ->postJson("/order/{$order->id}/items/{$item->id}/gudang-approve")
@@ -105,13 +111,19 @@ class FullOrderScenariosTest extends TestCase
         $this->assertDatabaseHas('custom_items', ['normalized_name' => 'router mikrotik rb4011']);
         $this->assertDatabaseHas('custom_items', ['normalized_name' => 'kabel utp cat6 belden']);
 
-        // 2. PIC kirim ke Purchasing
+        // 2. PIC kirim ke PIC Approval
         $this->actingAs($actors['pic'])
             ->post("/order/{$order->id}/submit-to-gudang")
             ->assertRedirect();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PIC_APPROVAL]);
+
+        // 3. PIC Approved menyetujui, lalu lanjut ke Purchasing
+        $this->actingAs($actors['picApprover'])
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect();
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => Order::STATUS_WAITING_PURCHASING]);
 
-        // 3. Purchasing cek stok, setujui semua item, isi harga deal, lalu kirim ke Keuangan
+        // 4. Purchasing cek stok, setujui semua item, isi harga deal, lalu kirim ke Keuangan
         foreach ($order->items as $item) {
             $this->actingAs($actors['purchase'])
                 ->postJson("/order/{$order->id}/items/{$item->id}/gudang-approve")
@@ -191,6 +203,10 @@ class FullOrderScenariosTest extends TestCase
             ->assertRedirect('/order');
 
         $order = Order::with('items')->latest('id')->firstOrFail();
+        $this->actingAs($actors['picApprover'])
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
+        $order->refresh()->load('items');
         $items = $order->items;
 
         // Item 1: Approve penuh oleh Purchasing
@@ -275,6 +291,10 @@ class FullOrderScenariosTest extends TestCase
             ->assertRedirect('/order');
 
         $order = Order::with('items')->latest('id')->firstOrFail();
+        $this->actingAs($actors['picApprover'])
+            ->post("/order/{$order->id}/pic-approve")
+            ->assertRedirect('/order');
+        $order->refresh()->load('items');
         $items = $order->items;
 
         $this->actingAs($actors['purchase'])
@@ -302,7 +322,7 @@ class FullOrderScenariosTest extends TestCase
             ->assertRedirect("/order/{$order->id}/show");
 
         $order->refresh();
-        $this->assertSame(Order::STATUS_WAITING_PURCHASING, $order->status);
+        $this->assertSame(Order::STATUS_WAITING_PIC_APPROVAL, $order->status);
         $this->assertSame(0, (int) $order->is_purchasing_approved);
         $this->assertEquals(900000.0, (float) $order->grand_total);
     }
@@ -330,7 +350,7 @@ class FullOrderScenariosTest extends TestCase
             ->assertRedirect("/order/{$order->id}/show");
 
         $order->refresh();
-        $this->assertSame(Order::STATUS_WAITING_PURCHASING, $order->status);
+        $this->assertSame(Order::STATUS_WAITING_PIC_APPROVAL, $order->status);
         $this->assertSame(0, (int) $order->is_purchasing_approved);
         $this->assertEquals(1500000.0, (float) $order->grand_total);
     }

@@ -11,6 +11,16 @@
     </form>
     @endif
 
+    <!-- FORM APPROVE/REJECT PIC APPROVAL -->
+    @if ($canActPicApproval)
+    <form id="approvePicForm" method="POST" action="/order/{{ $order->id }}/pic-approve" class="hidden">
+        @csrf
+    </form>
+    <form id="rejectPicForm" method="POST" action="/order/{{ $order->id }}/pic-reject" class="hidden">
+        @csrf
+    </form>
+    @endif
+
     <!-- FORM APPROVE/REJECT PURCHASING -->
     @if ($canActPurchase)
     <form id="approvePurchasingForm" method="POST" action="/order/{{ $order->id }}/approve-purchasing" class="hidden">
@@ -113,7 +123,7 @@
 
     <!-- MODAL TOLAK ITEM (PURCHASING) -->
     @if ($gudangMode)
-    <div id="gudangRejectModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[999] flex items-center justify-center hidden">
+    <div id="gudangRejectModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[999] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-gray-100">
             <div class="bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-4">
                 <div class="flex items-center justify-between">
@@ -286,7 +296,7 @@
     @endif
 
     <!-- MODAL TAMBAH ITEM -->
-    <div id="addItemModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[999] flex items-center justify-center hidden">
+    <div id="addItemModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[999] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden border border-gray-100">
             <!-- Modal Header -->
             <div class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-4">
@@ -306,7 +316,7 @@
             </div>
 
             <!-- Modal Body -->
-            <div class="p-6 space-y-5">
+            <div class="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto">
                 <!-- Nama Item -->
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1.5">

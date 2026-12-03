@@ -101,7 +101,16 @@
             ? $pemesanHistory->created_at->timezone('Asia/Jakarta')
             : null;
         $pemesanConfirmed = $order->status !== \App\Models\Order::STATUS_DRAFT;
-        $picApproveConfirmed = $order->status !== \App\Models\Order::STATUS_DRAFT && $order->picApproved !== null;
+
+        $picApproveHistory = $order->statusHistories
+            ->filter(fn ($h) => $h->status === \App\Models\Order::STATUS_WAITING_PURCHASING
+                && str_contains((string) $h->note, 'PIC Approval'))
+            ->sortByDesc('id')
+            ->first();
+        $picApproveSignedAt = $picApproveHistory?->created_at
+            ? $picApproveHistory->created_at->timezone('Asia/Jakarta')
+            : null;
+        $picApproveConfirmed = $order->picApproved !== null && $picApproveSignedAt !== null;
 
         $orderBranch = $order->branch();
         $orderBranchLabel = $order->branchLabel();
@@ -114,10 +123,14 @@
         if ($purchasingSigner) {
             $purchasingSignerName = $purchasingSigner->full_name;
         } else {
-            $branchPurchasingUsers = \App\Models\User::query()->withRole('purchase')->inBranch($orderBranch)->orderBy('full_name')->get(['id', 'full_name']);
+            $branchPurchasingUsers = \App\Models\User::query()
+                ->withRole('purchase')
+                ->when($orderBranch !== null, fn ($q) => $q->inBranch($orderBranch))
+                ->orderBy('full_name')
+                ->get(['id', 'full_name']);
             $purchasingSignerName = $branchPurchasingUsers->count() === 1
                 ? $branchPurchasingUsers->first()->full_name
-                : "Tim Purchasing ({$orderBranchLabel})";
+                : ($orderBranch !== null ? "Tim Purchasing ({$orderBranchLabel})" : 'Tim Purchasing');
         }
         $purchasingSignedAt = $purchasingHistory?->created_at
             ? $purchasingHistory->created_at->timezone('Asia/Jakarta')
@@ -132,10 +145,14 @@
         if ($financeSigner) {
             $financeSignerName = $financeSigner->full_name;
         } else {
-            $branchFinanceUsers = \App\Models\User::query()->withRole('keuangan')->inBranch($orderBranch)->orderBy('full_name')->get(['id', 'full_name']);
+            $branchFinanceUsers = \App\Models\User::query()
+                ->withRole('keuangan')
+                ->when($orderBranch !== null, fn ($q) => $q->inBranch($orderBranch))
+                ->orderBy('full_name')
+                ->get(['id', 'full_name']);
             $financeSignerName = $branchFinanceUsers->count() === 1
                 ? $branchFinanceUsers->first()->full_name
-                : "Tim Keuangan ({$orderBranchLabel})";
+                : ($orderBranch !== null ? "Tim Keuangan ({$orderBranchLabel})" : 'Tim Keuangan');
         }
         $financeSignedAt = $financeHistory?->created_at
             ? $financeHistory->created_at->timezone('Asia/Jakarta')
@@ -179,10 +196,8 @@
                 @endif
             </div>
             <div class="sig-line">{{ $order->picApproved->full_name ?? '-' }}</div>
-            @if ($picApproveConfirmed && $pemesanSignedAt)
-                <div class="sig-sub">Tanggal: {{ $pemesanSignedAt->format('d/m/Y') }} · Waktu: {{ $pemesanSignedAt->format('H:i') }} WIB</div>
-            @elseif ($order->picApproved?->position_name)
-                <div class="sig-sub">{{ $order->picApproved->position_name }}</div>
+            @if ($picApproveConfirmed && $picApproveSignedAt)
+                <div class="sig-sub">Tanggal: {{ $picApproveSignedAt->format('d/m/Y') }} · Waktu: {{ $picApproveSignedAt->format('H:i') }} WIB</div>
             @endif
         </div>
         <div class="sig-box">

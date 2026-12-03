@@ -24,7 +24,7 @@ use Illuminate\Validation\Rule;
 class SerahTerimaController extends Controller
 {
     /** Role yang boleh melihat daftar & berita acara serah terima. */
-    private const ALLOWED_ROLES = ['admin', 'purchase', 'pic'];
+    private const ALLOWED_ROLES = ['admin', 'purchase', 'pic', 'gudang', 'keuangan'];
 
     /** Role yang boleh mengonfirmasi serah terima & sinkronisasi inventory. */
     private const ACTION_ROLES = ['admin', 'purchase'];
@@ -32,16 +32,16 @@ class SerahTerimaController extends Controller
     public function index(Request $request, InventoryStockService $inventory)
     {
         if (! $this->canAccess()) {
-            return redirect('/order')->with('error', 'Akses ditolak: Hanya Admin, Purchasing dan PIC yang dapat mengakses halaman ini.');
+            return redirect('/order')->with('error', 'Akses ditolak: Hanya Admin, Purchasing, PIC, Gudang dan Keuangan yang dapat mengakses halaman ini.');
         }
 
         $query = Order::with(['orderer', 'picApproved', 'handedOverBy', 'receivedBy'])->withCount('items')
             ->where('status', Order::STATUS_DONE)
             ->whereNotNull('arrival_checked_at');
 
-        $user = Auth::user();
-        // PIC (yang bukan admin/purchase) hanya melihat order yang ia buat sendiri.
-        if ($user->hasRole('pic') && ! $user->hasAnyRole(['admin', 'purchase'])) {
+        $user = $this->currentUser();
+        // PIC (yang bukan admin/purchase/gudang/keuangan) hanya melihat order yang ia buat sendiri.
+        if ($user->hasRole('pic') && ! $user->hasAnyRole(['admin', 'purchase', 'gudang', 'keuangan'])) {
             $query->where('ordered_by', $user->id);
         }
 
@@ -92,18 +92,18 @@ class SerahTerimaController extends Controller
         // Penyerah dari Purchasing yang mengecek -> Purchasing cabang order -> Purchasing mana pun -> Admin -> employee pertama.
         // Penerima dari Gudang cabang order -> Gudang mana pun -> user login -> employee pertama.
         $defaultPenyerah = ($order->purchasing_checked_by ? $employees->firstWhere('id', $order->purchasing_checked_by)?->id : null)
-            ?? $employees->first(fn (User $emp) => $emp->hasRole('purchase') && $emp->branch() === $branch)?->id
+            ?? ($branch !== null ? $employees->first(fn (User $emp) => $emp->hasRole('purchase') && $emp->branch() === $branch)?->id : null)
             ?? $employees->first(fn (User $emp) => $emp->hasRole('purchase'))?->id
             ?? $employees->first(fn (User $emp) => $emp->hasRole('admin'))?->id
             ?? $employees->first()?->id;
-        $defaultPenerima = $employees->first(fn (User $emp) => $emp->hasRole('gudang') && $emp->branch() === $branch)?->id
+        $defaultPenerima = ($branch !== null ? $employees->first(fn (User $emp) => $emp->hasRole('gudang') && $emp->branch() === $branch)?->id : null)
             ?? $employees->first(fn (User $emp) => $emp->hasRole('gudang'))?->id
             ?? $employees->firstWhere('id', Auth::id())?->id
             ?? $employees->first()?->id;
 
         $warehouses = $inventory->warehouses();
         $defaultWarehouse = (string) ($order->inventory_warehouse_id ?: (
-            array_key_exists($branch, $warehouses) ? $branch : config('inventory.default_warehouse', 'bandung')
+            $branch !== null && array_key_exists($branch, $warehouses) ? $branch : config('inventory.default_warehouse', 'bandung')
         ));
         $inventoryEnabled = $inventory->enabled();
         $inventoryCategories = $inventory->categories();
@@ -238,7 +238,7 @@ class SerahTerimaController extends Controller
             return redirect('/serah-terima')->with('error', 'Serah terima order ini sudah pernah dikonfirmasi.');
         }
 
-        $actorName = Auth::user()->full_name ?? Auth::user()->name ?? 'Sistem';
+        $actorName = $this->currentUser()->full_name ?? $this->currentUser()->name ?? 'Sistem';
         OrderNotification::notifyOrderOwner($lockedOrder, [
             'order_id' => $lockedOrder->id,
             'type' => 'handover_confirmed',
@@ -359,19 +359,19 @@ class SerahTerimaController extends Controller
     /** Role pengguna saat ini boleh melihat modul serah terima. */
     private function canAccess(): bool
     {
-        return Auth::user()->hasAnyRole(self::ALLOWED_ROLES);
+        return $this->currentUser()->hasAnyRole(self::ALLOWED_ROLES);
     }
 
     /** Role pengguna saat ini boleh melakukan konfirmasi serah terima & sinkronisasi inventory. */
     private function canPerformAction(): bool
     {
-        return Auth::user()->hasAnyRole(self::ACTION_ROLES);
+        return $this->currentUser()->hasAnyRole(self::ACTION_ROLES);
     }
 
     /** Validasi hak aksi serah terima sesuai cabang tujuan order. */
     private function canPerformActionFor(Order $order): bool
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if ($user->hasRole('admin')) {
             return true;
         }
@@ -384,8 +384,8 @@ class SerahTerimaController extends Controller
      */
     private function canView(Order $order): bool
     {
-        $user = Auth::user();
-        if ($user->hasAnyRole(['admin', 'purchase'])) {
+        $user = $this->currentUser();
+        if ($user->hasAnyRole(['admin', 'purchase', 'gudang', 'keuangan'])) {
             return true;
         }
 

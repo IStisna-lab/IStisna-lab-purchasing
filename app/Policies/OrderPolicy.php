@@ -59,6 +59,21 @@ class OrderPolicy
             && $order->status === Order::STATUS_DRAFT;
     }
 
+    public function picApprove(User $user, Order $order): bool
+    {
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        return $order->status === Order::STATUS_WAITING_PIC_APPROVAL
+            && $order->pic_approved === $user->id;
+    }
+
+    public function picReject(User $user, Order $order): bool
+    {
+        return $this->picApprove($user, $order);
+    }
+
     /** Cek item & sesuaikan stok inventory oleh Purchasing sesuai cabang order. Status divalidasi controller. */
     public function manageGudang(User $user, Order $order): bool
     {

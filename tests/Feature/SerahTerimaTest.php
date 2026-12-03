@@ -79,7 +79,15 @@ class SerahTerimaTest extends TestCase
             ->get('/serah-terima')
             ->assertStatus(200);
 
-        foreach (['keuangan', 'gudang'] as $deniedRole) {
+        foreach (['gudang', 'keuangan'] as $viewOnlyRole) {
+            $this->actingAs($this->makeRole($viewOnlyRole))
+                ->get('/serah-terima')
+                ->assertStatus(200)
+                ->assertSee('href="/cek-barang"', false)
+                ->assertSee('href="/serah-terima"', false);
+        }
+
+        foreach (['staff'] as $deniedRole) {
             $this->actingAs($this->makeRole($deniedRole))
                 ->get('/serah-terima')
                 ->assertRedirect('/order')
@@ -159,10 +167,13 @@ class SerahTerimaTest extends TestCase
     {
         $order = $this->makeOrder();
 
-        $this->actingAs($this->makeRole('gudang'))
-            ->get("/serah-terima/{$order->id}")
-            ->assertRedirect('/order')
-            ->assertSessionHas('error');
+        foreach (['gudang', 'keuangan'] as $viewOnlyRole) {
+            $this->actingAs($this->makeRole($viewOnlyRole))
+                ->get("/serah-terima/{$order->id}")
+                ->assertStatus(200)
+                ->assertDontSee('id="btnConfirmSerahTerimaSubmit"', false)
+                ->assertDontSee('Konfirmasi Serah Terima');
+        }
 
         $this->actingAs($this->makeRole('admin'))
             ->get("/serah-terima/{$order->id}")
@@ -172,9 +183,8 @@ class SerahTerimaTest extends TestCase
             ->get("/serah-terima/{$order->id}")
             ->assertStatus(200)
             ->assertDontSee('<select name="handed_over_by"', false)
-            ->assertDontSee('<select name="received_by"', false)
             ->assertSee('<input type="hidden" name="handed_over_by"', false)
-            ->assertSee('<input type="hidden" name="received_by"', false);
+            ->assertSee('<select name="received_by"', false);
     }
 
     public function test_serah_terima_form_blocked_for_order_not_selesai(): void
@@ -452,11 +462,71 @@ class SerahTerimaTest extends TestCase
             ->get("/serah-terima/{$order->id}")
             ->assertStatus(200)
             ->assertDontSee('<select name="handed_over_by"', false)
-            ->assertDontSee('<select name="received_by"', false)
             ->assertSee('name="handed_over_by"', false)
-            ->assertSee('name="received_by"', false)
+            ->assertSee('<select name="received_by"', false)
             ->assertSee($checker->full_name)
             ->assertSee($gudang->full_name);
+    }
+
+    public function test_received_by_dropdown_lists_gudang_users_with_branch_and_defaults_to_deliver_to(): void
+    {
+        $gudangBdg = User::factory()->role('gudang')->create([
+            'full_name' => 'Gudang Bandung Satu',
+            'company_id' => 'CM003',
+            'company_name' => 'PT. Techno Multi Utama',
+        ]);
+        $gudangJkt = User::factory()->role('gudang')->create([
+            'full_name' => 'Gudang Jakarta Satu',
+            'company_id' => 'CM001',
+            'company_name' => 'PT. Aman Rejeki Indonesia',
+        ]);
+        $nonGudang = User::factory()->role('staff')->create([
+            'full_name' => 'Staff Bukan Gudang',
+            'company_id' => 'CM003',
+        ]);
+
+        config(['inventory.enabled' => true]);
+
+        $admin = $this->makeRole('admin');
+        $orderJkt = $this->makeOrder();
+        $orderJkt->update(['deliver_to' => 'Jakarta']);
+
+        $htmlJkt = $this->actingAs($admin)
+            ->get("/serah-terima/{$orderJkt->id}")
+            ->assertStatus(200)
+            ->getContent();
+
+        $this->assertStringContainsString('<select name="received_by" id="received_by"', $htmlJkt);
+        $this->assertStringContainsString('data-branch="bandung"', $htmlJkt);
+        $this->assertStringContainsString('data-branch="jakarta"', $htmlJkt);
+        $this->assertStringContainsString($gudangBdg->full_name, $htmlJkt);
+        $this->assertStringContainsString($gudangJkt->full_name, $htmlJkt);
+        $this->assertStringNotContainsString($nonGudang->full_name, $htmlJkt);
+        $this->assertMatchesRegularExpression(
+            '/<option\s+value="jakarta"[^>]*selected/',
+            $htmlJkt
+        );
+        $this->assertMatchesRegularExpression(
+            '/<option\s+value="' . preg_quote((string) $gudangJkt->id, '/') . '"[^>]*selected/',
+            $htmlJkt
+        );
+
+        $orderBdg = $this->makeOrder();
+        $orderBdg->update(['deliver_to' => 'Bandung']);
+
+        $htmlBdg = $this->actingAs($admin)
+            ->get("/serah-terima/{$orderBdg->id}")
+            ->assertStatus(200)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<option\s+value="bandung"[^>]*selected/',
+            $htmlBdg
+        );
+        $this->assertMatchesRegularExpression(
+            '/<option\s+value="' . preg_quote((string) $gudangBdg->id, '/') . '"[^>]*selected/',
+            $htmlBdg
+        );
     }
 
     public function test_form_shows_recorded_signatories_after_confirmation(): void

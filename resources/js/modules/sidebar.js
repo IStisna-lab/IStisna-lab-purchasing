@@ -6,6 +6,7 @@ const NAV_RULES = [
     { href: '/project', match: (path) => path.startsWith('/project') },
     { href: '/supplier', match: (path) => path.startsWith('/supplier') },
     { href: '/user', match: (path) => path.startsWith('/user') },
+    { href: '/custom-items', match: (path) => path.startsWith('/custom-items') },
 ];
 
 /**
@@ -22,11 +23,11 @@ export function syncSidebarActive() {
         }
     });
 
-    const onUserPage = path.startsWith('/user');
+    const onMasterPage = path.startsWith('/user') || path.startsWith('/custom-items');
     const submenu = document.getElementById('submenu-master');
     const chevron = document.getElementById('master-chevron');
-    if (submenu) submenu.classList.toggle('open', onUserPage);
-    if (chevron) chevron.classList.toggle('rotated', onUserPage);
+    if (submenu) submenu.classList.toggle('open', onMasterPage);
+    if (chevron) chevron.classList.toggle('rotated', onMasterPage);
 }
 
 export function initSidebar() {

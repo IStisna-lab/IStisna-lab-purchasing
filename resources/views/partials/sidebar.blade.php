@@ -5,10 +5,10 @@
         <nav class="flex flex-col gap-1">
             <a href="/dashboard" class="sidebar-item sidebar-animate {{ request()->is('dashboard') ? 'active' : '' }}"><span class="icon-badge bg-blue-400/10"><span class="material-symbols-outlined text-[19px] text-blue-300">dashboard</span></span><span>Dashboard</span></a>
             <a href="/order" class="sidebar-item sidebar-animate {{ request()->is('order*') ? 'active' : '' }}"><span class="icon-badge bg-indigo-400/10"><span class="material-symbols-outlined text-[19px] text-indigo-300">edit_document</span></span><span>Order Barang</span></a>
-            @if ($authUser?->hasAnyRole(['admin', 'pic', 'purchase']))
+            @if ($authUser?->hasAnyRole(['admin', 'pic', 'purchase', 'gudang', 'keuangan']))
                 <a href="/cek-barang" class="sidebar-item sidebar-animate {{ request()->is('cek-barang*') ? 'active' : '' }}"><span class="icon-badge bg-violet-400/10"><span class="material-symbols-outlined text-[19px] text-violet-300">inventory_2</span></span><span>Cek Kondisi</span></a>
             @endif
-            @if ($authUser?->hasAnyRole(['admin', 'purchase', 'pic']))
+            @if ($authUser?->hasAnyRole(['admin', 'purchase', 'pic', 'gudang', 'keuangan']))
                 <a href="/serah-terima" class="sidebar-item sidebar-animate {{ request()->is('serah-terima*') ? 'active' : '' }}"><span class="icon-badge bg-amber-400/10"><span class="material-symbols-outlined text-[19px] text-amber-300">assignment</span></span><span>Serah Terima</span></a>
             @endif
             <a href="/project" class="sidebar-item sidebar-animate {{ request()->is('project*') ? 'active' : '' }}"><span class="icon-badge bg-teal-400/10"><span class="material-symbols-outlined text-[19px] text-teal-300">workspaces</span></span><span>Project</span></a>
