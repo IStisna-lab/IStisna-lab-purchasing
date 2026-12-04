@@ -167,21 +167,71 @@ FLUSH PRIVILEGES;
 
 ## Konfigurasi Tambahan (opsional)
 
-**API Karyawan eksternal** — verifikasi NIK saat login dan sinkronisasi data pegawai. Nonaktif secara default; bila dimatikan, login memakai tabel `ar_employee` lokal (`EMPLOYEE_API_FALLBACK_LOCAL=true`).
+**API Karyawan eksternal & TTD** — verifikasi NIK saat login, sinkronisasi data pegawai, dan base URL gambar tanda tangan (`ttd`). Nonaktif secara default; bila dimatikan, login memakai tabel `ar_employee` lokal (`EMPLOYEE_API_FALLBACK_LOCAL=true`).
 
 ```env
 EMPLOYEE_API_ENABLED=false
-EMPLOYEE_API_LOGIN_URL=
+EMPLOYEE_API_LOGIN_URL=https://api-checkin.artimu.co.id/login-order-form
 EMPLOYEE_API_LIST_URL=
 EMPLOYEE_API_KEY=
 EMPLOYEE_API_KEY_HEADER=X-API-KEY
+EMPLOYEE_API_TIMEOUT=5
 EMPLOYEE_API_FALLBACK_LOCAL=true
+EMPLOYEE_API_DEFAULT_ROLE=pic
+EMPLOYEE_API_TTD_BASE_URL=https://api-checkin.artimu.co.id
 ```
 
 **Feature flag** — tombol *Edit Item* oleh Gudang:
 ```env
 FEATURE_GUDANG_EDIT_ITEM=false
 ```
+
+---
+
+## Panduan Deploy ke Server Client (Production)
+
+### 1. Konfigurasi `.env` Production
+Salin `.env.example` menjadi `.env`, lalu sesuaikan bagian berikut:
+```env
+APP_NAME=Purchasing
+APP_ENV=production
+APP_KEY=                # generate dengan: php artisan key:generate
+APP_DEBUG=false
+APP_URL=https://domain-client.com
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1       # jika memakai Docker, isi nama service DB (mis. db)
+DB_PORT=3306
+DB_DATABASE=nama_db_purchasing
+DB_USERNAME=user_db
+DB_PASSWORD=password_db
+
+SESSION_DRIVER=file
+CACHE_STORE=database
+```
+Atur juga blok `INVENTORY_*` (jika terhubung ke DB `artimuco_inventory`) dan `EMPLOYEE_API_*` (jika memakai API karyawan & TTD eksternal).
+
+### 2. Perintah Setup di Server
+Karena folder `vendor/` dan `node_modules/` tidak disertakan dalam paket kirim, jalankan satu perintah ini terlebih dahulu untuk mengembalikan seluruh dependensi & build asset:
+```bash
+composer install --no-dev --optimize-autoloader && npm install && npm run build
+```
+*(Atau cukup `composer install --no-dev --optimize-autoloader` saja bila memakai folder `public/build/` yang sudah ada.)*
+
+Lalu jalankan setup Laravel berikut:
+```bash
+php artisan key:generate
+php artisan migrate --force
+php artisan storage:link
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+### 3. Checklist Setelah Deploy
+1. Pastikan folder `storage/` dan `bootstrap/cache/` dapat ditulis (*writable*) oleh web server (`www-data`), dan DocumentRoot mengarah ke folder `public/`.
+2. Pastikan minimal ada **1 akun `admin`** pada `ar_employee` + `user_roles` untuk mengelola user dan role (`pic`, `purchase`, `keuangan`, `gudang`) lewat menu **Administrator → Data User**.
+3. Pastikan `company_id` user sesuai cabang (`CM003` = Bandung, `CM001` = Jakarta) agar routing approval Purchasing/Keuangan/Serah Terima per cabang berjalan tepat.
 
 ## Menjalankan Tes
 
