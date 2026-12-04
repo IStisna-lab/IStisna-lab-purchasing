@@ -366,7 +366,7 @@
                                             </div>
                                             <div class="md:col-span-3">
                                                 <input type="text" name="item_meta[{{ $newItem->id }}][unit]"
-                                                    value="{{ old("item_meta.{$newItem->id}.unit", config('inventory.default_unit', 'pcs')) }}"
+                                                    value="{{ old("item_meta.{$newItem->id}.unit", $newItem->unit ?: config('inventory.default_unit', 'pcs')) }}"
                                                     list="inventoryUnitOptions" maxlength="50" placeholder="Satuan (pcs, meter...)"
                                                     class="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-800 focus:outline-none focus:border-blue-500">
                                             </div>

@@ -506,12 +506,17 @@ class InventoryStockService
 
                     $whKey = mb_strtolower($warehouseId);
                     $key = "{$norm}|{$whKey}";
+                    $itemUnit = trim((string) ($item->unit ?? ''));
                     if (isset($byNormAndWarehouse[$key])) {
                         $existing = $byNormAndWarehouse[$key];
                         $extraUpdates = ['updated_at' => $now];
                         if (($existing->price === null || (int) $existing->price <= 0) && $unitPrice !== null) {
                             $extraUpdates['price'] = $unitPrice;
                             $existing->price = $unitPrice;
+                        }
+                        if (trim((string) ($existing->unit ?? '')) === '' && $itemUnit !== '') {
+                            $extraUpdates['unit'] = mb_substr($itemUnit, 0, 50);
+                            $existing->unit = $extraUpdates['unit'];
                         }
 
                         $connection->table('inv_consumables')
@@ -541,6 +546,8 @@ class InventoryStockService
                         $unit = trim((string) $template->unit);
                     } elseif ($metaUnit !== '') {
                         $unit = mb_substr($metaUnit, 0, 50);
+                    } elseif ($itemUnit !== '') {
+                        $unit = mb_substr($itemUnit, 0, 50);
                     } else {
                         $unit = $defaultUnit;
                     }

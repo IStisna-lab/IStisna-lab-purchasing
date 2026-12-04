@@ -1006,4 +1006,67 @@ class InventoryStockTest extends TestCase
             ->assertJsonPath('items.0.warehouse_id', 'jakarta')
             ->assertJsonPath('items.0.warehouse_name', 'Gudang Jakarta');
     }
+
+    public function test_serah_terima_uses_order_item_unit_when_syncing_new_item_to_inventory(): void
+    {
+        $purchase = User::factory()->role('purchase')->create();
+        $gudang = User::factory()->role('gudang')->create();
+        $pic = User::factory()->role('pic')->create();
+        $order = Order::create([
+            'no_order' => 'ORD-UNIT-SYNC-1',
+            'tanggal_order' => now()->format('Y-m-d'),
+            'project_type' => 'Project',
+            'project_name' => 'Fiber Sync',
+            'request_date' => now()->format('Y-m-d'),
+            'deliver_date' => now()->addDays(2)->format('Y-m-d'),
+            'deliver_to' => 'Bandung',
+            'address' => 'Jl. Test',
+            'ordered_by' => $pic->id,
+            'pic_approved' => $purchase->id,
+            'status' => Order::STATUS_DONE,
+            'arrival_checked_by' => $purchase->id,
+            'arrival_checked_at' => now(),
+            'grand_total' => 375000,
+            'grand_total_deal' => 375000,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'section' => 'A',
+            'item_name' => 'Kabel Fiber Optic',
+            'price' => 15000,
+            'harga_deal' => 15000,
+            'qty' => 25,
+            'unit' => 'meter',
+            'total' => 375000,
+            'total_deal' => 375000,
+            'kondisi_purchasing' => 'Baik',
+            'kondisi_pemesan' => 'Sesuai',
+        ]);
+
+        // Form serah terima otomatis prefill satuan 'meter' dari order_items.unit
+        $this->actingAs($purchase)
+            ->get("/serah-terima/{$order->id}")
+            ->assertOk()
+            ->assertSee('value="meter"', false);
+
+        // Walau item_meta.unit tidak dikirim manual, sync tetap memakai order_items.unit ('meter')
+        $this->actingAs($purchase)
+            ->post("/serah-terima/{$order->id}/konfirmasi", [
+                'handed_over_by' => $purchase->id,
+                'received_by' => $gudang->id,
+                'inventory_warehouse_id' => 'bandung',
+            ])
+            ->assertRedirect('/serah-terima');
+
+        $row = DB::connection('inventory_test')
+            ->table('inv_consumables')
+            ->where('name', 'Kabel Fiber Optic')
+            ->where('warehouse_id', 'bandung')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertSame(25, (int) $row->stock);
+        $this->assertSame('meter', $row->unit);
+    }
 }
