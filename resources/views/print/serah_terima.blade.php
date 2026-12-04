@@ -114,7 +114,8 @@
             <tr>
                 <th rowspan="2" class="text-center" style="width: 30px;">NO.</th>
                 <th rowspan="2">BARANG</th>
-                <th rowspan="2" class="text-center nowrap" style="width: 48px;">QTY</th>
+                <th rowspan="2" class="text-center nowrap" style="width: 44px;">QTY</th>
+                <th rowspan="2" class="text-center nowrap" style="width: 58px;">SATUAN</th>
                 <th rowspan="2" class="text-center" style="width: 105px;">TANGGAL KEDATANGAN BARANG</th>
                 <th colspan="2" class="text-center">KONDISI BARANG</th>
                 <th colspan="2" class="text-center">STATUS BARANG</th>
@@ -131,7 +132,7 @@
             @if ($order->items->isNotEmpty())
                 <tr class="st-section-row">
                     <td class="text-center">A</td>
-                    <td colspan="8">{{ $sectionBanner }}</td>
+                    <td colspan="9">{{ $sectionBanner }}</td>
                 </tr>
             @endif
             @forelse ($order->items as $idx => $item)
@@ -143,18 +144,21 @@
                         ->map(fn ($cfg) => $item->{$cfg['keterangan']} ? $cfg['label'] . ': ' . $item->{$cfg['keterangan']} : null)
                         ->filter();
                 @endphp
-                <tr>
+                @php $isRejectedPrint = $item->isRejectedInArrivalCheck(); @endphp
+                <tr @if ($isRejectedPrint) style="background-color: #fee2e2; color: #991b1b;" @endif>
                     <td class="text-center">{{ $idx + 1 }}</td>
                     <td>
                         <strong>{{ $item->item_name }}</strong>
-                        @if ($item->isRejectedInArrivalCheck())
+                        @if ($isRejectedPrint)
                             <div style="color: #b91c1c; font-size: 9px; font-weight: 700;">Ditolak di Cek Kondisi — Tidak masuk gudang</div>
                         @endif
                         @if ($item->spesifikasi)
                             <div class="muted">{{ $item->spesifikasi }}</div>
                         @endif
                     </td>
+                    @php $itemUnit = ($itemUnits ?? [])[$item->id] ?? $item->unit ?? null; @endphp
                     <td class="text-center nowrap">{{ (int) $item->qty }}</td>
+                    <td class="text-center nowrap">{{ $itemUnit ?: '-' }}</td>
                     <td class="text-center nowrap">{{ $tglDatang ? \Carbon\Carbon::parse($tglDatang)->format('d-M-y') : '-' }}</td>
                     <td class="text-center">
                         @if (in_array($purVal, ['Baik', 'Valid'], true))
@@ -188,7 +192,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="9" class="text-center muted">Belum ada item pada order ini.</td>
+                    <td colspan="10" class="text-center muted">Belum ada item pada order ini.</td>
                 </tr>
             @endforelse
         </tbody>

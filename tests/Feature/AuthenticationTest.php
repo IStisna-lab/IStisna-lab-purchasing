@@ -358,4 +358,53 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($admin);
     }
+
+    public function test_api_login_succeeds_even_when_response_has_leading_php_warning_html(): void
+    {
+        config()->set('employee_api.enabled', true);
+        config()->set('employee_api.login_url', 'https://api-checkin.artimu.co.id/login-order-form');
+
+        $payload = json_encode([
+            'status' => true,
+            'data' => [
+                'employee' => [
+                    'id' => 'EMP006',
+                    'id_number' => '006.2.0578.13',
+                    'full_name' => 'Endang Sulistiani',
+                    'company_id' => 'CM001',
+                    'company_name' => 'PT. Aman Rejeki Indonesia',
+                    'position_id' => 'PO00004',
+                    'position_name' => 'Head Finance & Accounting Dept',
+                    'no_tlpn' => '8128482512',
+                    'email' => 'endang@artimu.co.id',
+                    'ttd' => null,
+                ],
+            ],
+        ]);
+
+        Http::fake([
+            'https://api-checkin.artimu.co.id/login-order-form' => Http::response(
+                "<br />\n<b>Warning</b>: session_start(): Disk quota exceeded (122)<br />\n".$payload,
+                200,
+                ['Content-Type' => 'application/json']
+            ),
+        ]);
+
+        $this->post('/login', ['username' => '006.2.0578.13'])
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('ar_employee', [
+            'id' => 'EMP006',
+            'id_number' => '006.2.0578.13',
+            'full_name' => 'Endang Sulistiani',
+        ]);
+    }
+
+    public function test_get_login_route_renders_login_page(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('Masuk ke sistem');
+    }
 }

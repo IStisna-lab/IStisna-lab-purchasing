@@ -147,6 +147,7 @@
                             <th rowspan="2" class="px-3 py-3 text-center w-12 border-r border-blue-900/40">No</th>
                             <th rowspan="2" class="px-3.5 py-3 min-w-[170px] border-r border-blue-900/40">Nama Barang</th>
                             <th rowspan="2" class="px-3 py-3 text-center w-16 border-r border-blue-900/40">Qty</th>
+                            <th rowspan="2" class="px-3 py-3 text-center w-20 border-r border-blue-900/40">Satuan</th>
                             <th rowspan="2" class="px-3 py-3 min-w-[140px] border-r border-blue-900/40 whitespace-nowrap">Tanggal Pembelian</th>
                             <th rowspan="2" class="px-3.5 py-3 min-w-[145px] border-r border-blue-900/40">Supplier</th>
                             <th rowspan="2" class="px-3 py-3 min-w-[140px] border-r border-blue-900/40 whitespace-nowrap">Tanggal Datang</th>
@@ -194,7 +195,9 @@
                                         <p class="text-xs text-slate-400 mt-0.5 leading-snug">{{ $item->spesifikasi }}</p>
                                     @endif
                                 </td>
+                                @php $itemUnit = ($itemUnits ?? [])[$item->id] ?? $item->unit ?? null; @endphp
                                 <td class="px-3 py-3.5 text-center font-bold text-slate-800 tabular-nums">{{ (int) $item->qty }}</td>
+                                <td class="px-3 py-3.5 text-center text-xs font-medium text-slate-600 whitespace-nowrap">{{ $itemUnit ?: '-' }}</td>
                                 <td class="px-3 py-3.5 whitespace-nowrap">
                                     @if ($canEditPurchasing)
                                         <input type="date" name="tanggal_pembelian[{{ $item->id }}]" value="{{ $tglBeli }}"
@@ -247,10 +250,9 @@
                                                     {{ $purDisplayLabel }}
                                                 </span>
                                             </label>
-                                            <input type="text" name="keterangan_purchasing[{{ $item->id }}]"
-                                                value="{{ $purchasingKet }}"
+                                            <textarea name="keterangan_purchasing[{{ $item->id }}]" rows="2"
                                                 placeholder="Catatan barang..."
-                                                class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                                                class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 resize-y">{{ $purchasingKet }}</textarea>
                                         </div>
                                     @else
                                         @php
@@ -295,10 +297,9 @@
                                                     {{ $picVal === 'Sesuai' ? 'Berfungsi' : ($picVal ?: 'Tidak Sesuai') }}
                                                 </span>
                                             </label>
-                                            <input type="text" name="keterangan_pemesan[{{ $item->id }}]"
-                                                value="{{ $picKet }}"
+                                            <textarea name="keterangan_pemesan[{{ $item->id }}]" rows="2"
                                                 placeholder="Catatan fungsi..."
-                                                class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                                                class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 resize-y">{{ $picKet }}</textarea>
                                         </div>
                                     @else
                                         @php
@@ -340,7 +341,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="12" class="px-6 py-10 text-center text-slate-400">Belum ada item pada order ini.</td>
+                                <td colspan="13" class="px-6 py-10 text-center text-slate-400">Belum ada item pada order ini.</td>
                             </tr>
                         @endforelse
                     </tbody>

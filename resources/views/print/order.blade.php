@@ -44,14 +44,16 @@
                 <th>Nama Barang &amp; Spesifikasi</th>
                 <th>Supplier</th>
                 <th class="text-center nowrap" style="width: 56px;">Qty</th>
-                <th class="text-right nowrap" style="width: 95px;">Harga Real</th>
-                <th class="text-right nowrap" style="width: 105px;">Subtotal</th>
+                <th class="text-center nowrap" style="width: 68px;">Satuan</th>
+                <th class="text-center nowrap" style="width: 95px;">Harga Real</th>
+                <th class="text-center nowrap" style="width: 105px;">Subtotal</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($order->items as $idx => $item)
                 @php
                     $subtotal = $item->total_deal !== null ? (float) $item->total_deal : (float) ($item->total ?? ($item->price * $item->qty));
+                    $itemUnit = ($itemUnits ?? [])[$item->id] ?? $item->unit ?? null;
                 @endphp
                 <tr>
                     <td class="text-center">{{ $idx + 1 }}</td>
@@ -63,21 +65,22 @@
                     </td>
                     <td>{{ $item->supplier ?: '-' }}</td>
                     <td class="text-center nowrap">{{ (int) $item->qty }}</td>
-                    <td class="text-right nowrap">
+                    <td class="text-center nowrap">{{ $itemUnit ?: '-' }}</td>
+                    <td class="text-center nowrap">
                         {{ $item->harga_deal !== null ? 'Rp ' . number_format((float) $item->harga_deal, 0, ',', '.') : '-' }}
                     </td>
-                    <td class="text-right nowrap"><strong>Rp {{ number_format($subtotal, 0, ',', '.') }}</strong></td>
+                    <td class="text-center nowrap"><strong>Rp {{ number_format($subtotal, 0, ',', '.') }}</strong></td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="text-center muted">Belum ada item pada order ini.</td>
+                    <td colspan="7" class="text-center muted">Belum ada item pada order ini.</td>
                 </tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="5" class="text-right">Grand Total Harga Real</th>
-                <th class="text-right nowrap">Rp {{ number_format((float) ($order->grand_total_deal ?? $order->grand_total ?? 0), 0, ',', '.') }}</th>
+                <th colspan="6" class="text-center">Grand Total Harga Real</th>
+                <th class="text-center nowrap">Rp {{ number_format((float) ($order->grand_total_deal ?? $order->grand_total ?? 0), 0, ',', '.') }}</th>
             </tr>
         </tfoot>
     </table>

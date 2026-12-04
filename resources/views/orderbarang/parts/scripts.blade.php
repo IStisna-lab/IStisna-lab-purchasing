@@ -583,6 +583,10 @@
                     if (qtyTd) {
                         qtyTd.innerHTML = renderQtyCell(finalQty, finalStok);
                     }
+                    const unitTd = activeDealTr.querySelector('[data-cell="unit"]');
+                    if (unitTd && item.unit !== undefined) {
+                        unitTd.innerText = item.unit || '-';
+                    }
                     const dealTd = activeDealTr.querySelector('[data-cell="deal"]');
                     if (dealTd) {
                         dealTd.innerHTML = renderHargaDealCell(item);
@@ -1351,7 +1355,7 @@
 
             catalogDebounceTimer = setTimeout(async () => {
                 try {
-                    const res = await fetch('/inventory/catalog?q=' + encodeURIComponent(q), {
+                    const res = await fetch('/inventory/catalog?q=' + encodeURIComponent(q) + '&fresh=1', {
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                     });
                     if (!res.ok) return;
@@ -1418,6 +1422,9 @@
             const nameInput = document.getElementById('modalItemName');
             if (nameInput) nameInput.value = item.name;
 
+            const unitInput = document.getElementById('modalUnit');
+            if (unitInput) unitInput.value = item.unit || '';
+
             const hintEl = document.getElementById('modalItemInventoryHint');
             if (hintEl) {
                 if (item.source === 'custom') {
@@ -1452,6 +1459,8 @@
             document.getElementById('modalDescriptionAC').value = '';
             document.getElementById('modalPrice').value = '';
             document.getElementById('modalQty').value = '1';
+            const unitEl = document.getElementById('modalUnit');
+            if (unitEl) unitEl.value = '';
             document.getElementById('modalTotalDisplay').innerText = 'Rp 0';
             hideCatalogSuggestions();
             const hintEl = document.getElementById('modalItemInventoryHint');
@@ -1549,6 +1558,9 @@
             const qty = (isFromDB && gudangItem && gudangItem.qty !== undefined)
                 ? (parseInt(gudangItem.qty) || 0)
                 : (parseInt(document.getElementById('modalQty').value) || 0);
+            const unit = (isFromDB && gudangItem && gudangItem.unit !== undefined)
+                ? String(gudangItem.unit || '').trim()
+                : ((document.getElementById('modalUnit')?.value || '').trim());
             const total = price * qty;
 
             if (!isFromDB) {
@@ -1564,6 +1576,7 @@
                         spesifikasi: spesifikasi,
                         price: price,
                         qty: qty,
+                        unit: unit || '',
                         inventory_warehouse_id: modalSelectedWarehouseId || ''
                     });
                     return;
@@ -1598,6 +1611,7 @@
                     spesifikasi: spesifikasi,
                     price: price,
                     qty: qty,
+                    unit: unit || null,
                     total: total,
                     section: currentModalSection,
                     inventory_warehouse_id: modalSelectedWarehouseId || null
@@ -1709,6 +1723,7 @@
                     <td class="px-3.5 py-3.5 text-sm text-slate-900 text-center align-middle" data-cell="qty">
                         ${renderQtyCell(qty, itemObj.stok_gudang)}
                     </td>
+                    <td class="px-3.5 py-3.5 text-xs font-medium text-slate-700 text-center whitespace-nowrap align-middle" data-cell="unit">${escapeHtml(itemObj.unit || '-')}</td>
                     <td class="px-4 py-3.5 text-sm font-semibold text-slate-900 text-right tabular-nums whitespace-nowrap align-middle" data-cell="total">${renderTotalCell(itemObj, total, qty)}</td>
                     <td class="px-4 py-3.5 text-center whitespace-nowrap align-middle" data-aksi>${aksiHtml}</td>
                 `;
@@ -1768,6 +1783,8 @@
             document.getElementById('modalDescriptionAC').value = (resolvedSpesifikasi === '-' ? '' : resolvedSpesifikasi);
             document.getElementById('modalPrice').value = resolvedPrice;
             document.getElementById('modalQty').value = resolvedQty;
+            const unitEl = document.getElementById('modalUnit');
+            if (unitEl) unitEl.value = item ? (item.unit || '') : '';
             calculateModalTotal();
 
             editingRow = tr;
@@ -1822,6 +1839,7 @@
                     spesifikasi: spesifikasi,
                     price: price,
                     qty: qty,
+                    unit: item ? (item.unit || null) : null,
                     total: total,
                     inventory_warehouse_id: item ? (item.inventory_warehouse_id || null) : null,
                     harga_deal: item ? (item.harga_deal || null) : null,
@@ -1842,6 +1860,14 @@
                     A: 0
                 };
 
+                @php
+                    $resolvedOrderItemUnits = \App\Models\OrderItem::resolveUnitsFor($order->items);
+                    foreach ($order->items as $it) {
+                        if (empty($it->unit) && isset($resolvedOrderItemUnits[$it->id])) {
+                            $it->unit = $resolvedOrderItemUnits[$it->id];
+                        }
+                    }
+                @endphp
                 const items = @json($order->items);
                 items.forEach(item => {
                     currentModalSection = 'A';

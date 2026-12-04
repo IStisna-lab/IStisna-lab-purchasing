@@ -411,6 +411,31 @@ class InventoryStockService
         }
 
         $order->loadMissing('items');
+        $rejectedCount = 0;
+        $hasEligible = false;
+        foreach ($order->items as $item) {
+            if ($item->isRejectedInArrivalCheck()) {
+                $rejectedCount++;
+                continue;
+            }
+            if ((int) $item->qty > 0 && $this->normalize($item->item_name) !== '') {
+                $hasEligible = true;
+            }
+        }
+
+        if (! $hasEligible) {
+            return [
+                'ok' => true,
+                'skipped' => false,
+                'warehouse_id' => $warehouseId,
+                'warehouse_name' => $warehouseName,
+                'updated' => 0,
+                'created' => 0,
+                'skipped_items' => $order->items->count(),
+                'rejected_items' => $rejectedCount,
+                'error' => null,
+            ];
+        }
 
         $updated = 0;
         $created = 0;
@@ -442,7 +467,7 @@ class InventoryStockService
                     if ($norm === '') {
                         continue;
                     }
-                    $rowWh = trim((string) ($row->warehouse_id ?? ''));
+                    $rowWh = mb_strtolower(trim((string) ($row->warehouse_id ?? '')));
                     if ($rowWh !== '' && ! isset($byNormAndWarehouse["{$norm}|{$rowWh}"])) {
                         $byNormAndWarehouse["{$norm}|{$rowWh}"] = $row;
                     }
@@ -479,7 +504,8 @@ class InventoryStockService
                         ? (int) round((float) $rawPrice)
                         : null;
 
-                    $key = "{$norm}|{$warehouseId}";
+                    $whKey = mb_strtolower($warehouseId);
+                    $key = "{$norm}|{$whKey}";
                     if (isset($byNormAndWarehouse[$key])) {
                         $existing = $byNormAndWarehouse[$key];
                         $extraUpdates = ['updated_at' => $now];

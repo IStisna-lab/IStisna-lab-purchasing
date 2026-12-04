@@ -16,13 +16,20 @@
             Kembali ke daftar project
         </a>
 
-        @can('create', \App\Models\Order::class)
-            <a href="{{ route('order.create', ['project_type' => \App\Models\Order::PROJECT_TYPE_LINKED, 'project_name' => $name]) }}"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#052659] hover:bg-[#5482B4] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs">
-                <span class="material-symbols-outlined text-base">add_circle</span>
-                Buat Order Maintenance
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('project.print', ['name' => $name]) }}" target="_blank"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-[#052659] border border-slate-200 text-xs font-semibold rounded-lg transition-colors shadow-xs">
+                <span class="material-symbols-outlined text-base">print</span>
+                Cetak Project
             </a>
-        @endcan
+            @can('create', \App\Models\Order::class)
+                <a href="{{ route('order.create', ['project_type' => \App\Models\Order::PROJECT_TYPE_LINKED, 'project_name' => $name]) }}"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#052659] hover:bg-[#5482B4] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs">
+                    <span class="material-symbols-outlined text-base">add_circle</span>
+                    Buat Order Maintenance
+                </a>
+            @endcan
+        </div>
     </div>
 
     {{-- CARD 1: ORDER PROJECT --}}

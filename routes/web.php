@@ -14,6 +14,7 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthController::class, 'showLogin'])->name('login');
+Route::get('/login', [AuthController::class, 'showLogin']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.attempt');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
@@ -84,6 +85,7 @@ Route::middleware('auth')->group(function () {
 
     // Project (otomatis dari order bertipe "Project")
     Route::get('/project', [ProjectController::class, 'index'])->name('project.index');
+    Route::get('/project/{name}/print', [ProjectController::class, 'print'])->where('name', '.*')->name('project.print');
     // Catch-all agar nama project yang mengandung spasi/slash tetap bisa dibuka.
     Route::get('/project/{name}', [ProjectController::class, 'show'])->where('name', '.*')->name('project.show');
 

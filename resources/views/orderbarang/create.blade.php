@@ -590,6 +590,7 @@
                                 @endif
                                 <th class="px-4 py-3.5 text-right whitespace-nowrap">Harga Real</th>
                                 <th class="px-3.5 py-3.5 text-center w-20 whitespace-nowrap">Qty</th>
+                                <th class="px-3.5 py-3.5 text-center w-24 whitespace-nowrap">Satuan</th>
                                 <th class="px-4 py-3.5 text-right whitespace-nowrap">Total</th>
                                 <th class="px-4 py-3.5 text-center w-36 min-w-[140px] whitespace-nowrap">
                                     {{ $isReadOnly && !$gudangMode ? 'Detail' : 'Aksi' }}
@@ -599,7 +600,7 @@
                         <tbody id="orderItemsTableBody" class="divide-y divide-slate-100 text-sm">
                             @if (!isset($order) || !$order->items || $order->items->count() == 0)
                                 <tr id="emptyItemRow">
-                                    <td colspan="{{ $hideEstimasi ? 8 : 9 }}" class="px-6 py-10 text-center text-sm text-gray-400">
+                                    <td colspan="{{ $hideEstimasi ? 9 : 10 }}" class="px-6 py-10 text-center text-sm text-gray-400">
                                         Belum ada item. Klik <span class="font-semibold text-blue-600">+ Tambah Item</span> untuk menambahkan barang.
                                     </td>
                                 </tr>

@@ -50,9 +50,10 @@ class InventoryStockController extends Controller
         }
 
         $q = (string) $request->query('q', '');
+        $fresh = $request->boolean('fresh', true);
         $invItems = array_map(
             fn (array $item) => array_merge($item, ['source' => 'inventory']),
-            $inventory->search($q, 20, false)
+            $inventory->search($q, 20, $fresh)
         );
 
         $excludeNorms = array_values(array_unique(array_map(

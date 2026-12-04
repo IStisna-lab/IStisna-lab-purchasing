@@ -20,6 +20,7 @@ class OrderItem extends Model
         'price',
         'harga_deal',
         'qty',
+        'unit',
         'original_qty',
         'stok_gudang',
         'total',
@@ -62,6 +63,42 @@ class OrderItem extends Model
     public function hargaDealBy()
     {
         return $this->belongsTo(User::class, 'harga_deal_by');
+    }
+
+    /**
+     * Resolve satuan (`unit`) tiap item untuk tampilan cetak.
+     * Memprioritaskan nilai `unit` di `order_items`, lalu fallback ke katalog inventory.
+     *
+     * @param  iterable<int, self>  $items
+     * @return array<int, string>
+     */
+    public static function resolveUnitsFor(iterable $items, ?\App\Services\InventoryStockService $inventory = null): array
+    {
+        $units = [];
+        $inventory ??= app(\App\Services\InventoryStockService::class);
+        $canLookup = $inventory->enabled();
+
+        foreach ($items as $item) {
+            $own = trim((string) ($item->unit ?? ''));
+            if ($own !== '') {
+                $units[$item->id] = $own;
+
+                continue;
+            }
+
+            if ($canLookup && trim((string) $item->item_name) !== '') {
+                $found = $inventory->findByName(
+                    (string) $item->item_name,
+                    false,
+                    $item->inventory_warehouse_id
+                );
+                if (is_array($found) && trim((string) ($found['unit'] ?? '')) !== '') {
+                    $units[$item->id] = trim((string) $found['unit']);
+                }
+            }
+        }
+
+        return $units;
     }
 
     public function histories()

@@ -284,4 +284,58 @@ class PrintDocumentsTest extends TestCase
             ->assertSee('Pemesan')
             ->assertDontSee('Ordered By');
     }
+
+    public function test_print_views_display_item_unit_alongside_qty(): void
+    {
+        $pic = User::factory()->role('pic')->create();
+        $order = $this->createOrderWithItem($pic, Order::STATUS_DONE, true);
+        $order->items()->first()->update([
+            'qty' => 15,
+            'unit' => 'meter',
+        ]);
+
+        $this->actingAs($pic)
+            ->get("/order/{$order->id}/print")
+            ->assertOk()
+            ->assertSee('Satuan')
+            ->assertSee('>15<', false)
+            ->assertSee('>meter<', false);
+
+        $this->actingAs($pic)
+            ->get("/cek-barang/{$order->id}/print")
+            ->assertOk()
+            ->assertSee('Satuan')
+            ->assertSee('>15<', false)
+            ->assertSee('>meter<', false);
+
+        $this->actingAs($pic)
+            ->get("/serah-terima/{$order->id}/print")
+            ->assertOk()
+            ->assertSee('SATUAN')
+            ->assertSee('>15<', false)
+            ->assertSee('>meter<', false);
+    }
+
+    public function test_project_detail_and_print_project_page_work(): void
+    {
+        $purchase = User::factory()->role('purchase')->create();
+        $order = $this->createOrderWithItem($purchase, Order::STATUS_DONE, true);
+        $order->update([
+            'project_type' => 'Project',
+            'project_name' => 'Proyek Alpha',
+        ]);
+
+        $this->actingAs($purchase)
+            ->get('/project/Proyek%20Alpha')
+            ->assertOk()
+            ->assertSee('Cetak Project')
+            ->assertSee('href="/supplier"', false);
+
+        $this->actingAs($purchase)
+            ->get('/project/Proyek%20Alpha/print')
+            ->assertOk()
+            ->assertSee('Laporan Order Project')
+            ->assertSee('Proyek Alpha')
+            ->assertSee($order->no_order);
+    }
 }

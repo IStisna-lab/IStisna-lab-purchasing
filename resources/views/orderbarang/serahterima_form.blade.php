@@ -102,6 +102,7 @@
                         <th rowspan="2" class="px-4 py-3 text-center w-12 border-r border-blue-900/40">NO.</th>
                         <th rowspan="2" class="px-5 py-3 text-left min-w-[200px] border-r border-blue-900/40">BARANG</th>
                         <th rowspan="2" class="px-4 py-3 text-center w-16 border-r border-blue-900/40">QTY</th>
+                        <th rowspan="2" class="px-4 py-3 text-center w-20 border-r border-blue-900/40">SATUAN</th>
                         <th rowspan="2" class="px-4 py-3 text-center w-36 border-r border-blue-900/40">TANGGAL KEDATANGAN BARANG</th>
                         <th colspan="2" class="px-4 py-2 text-center border-b border-r border-blue-900/40">KONDISI BARANG</th>
                         <th colspan="2" class="px-4 py-2 text-center border-b border-r border-blue-900/40">STATUS BARANG</th>
@@ -118,7 +119,7 @@
                     @if ($order->items->isNotEmpty())
                         <tr class="bg-sky-100/70 border-b border-sky-200 text-xs font-bold text-slate-800">
                             <td class="px-4 py-2 text-center border-r border-sky-200/80">A</td>
-                            <td colspan="8" class="px-5 py-2">{{ $sectionBanner }}</td>
+                            <td colspan="9" class="px-5 py-2">{{ $sectionBanner }}</td>
                         </tr>
                     @endif
                     @forelse ($order->items as $idx => $item)
@@ -131,12 +132,12 @@
                                 ->map(fn ($cfg) => $item->{$cfg['keterangan']} ? $cfg['label'] . ': ' . $item->{$cfg['keterangan']} : null)
                                 ->filter();
                         @endphp
-                        <tr class="{{ $isRejected ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-gray-50/60' }} transition-colors">
-                            <td class="px-4 py-3 text-center text-gray-500 font-medium border-r border-gray-100">{{ $idx + 1 }}</td>
+                        <tr class="{{ $isRejected ? 'bg-rose-100/90 hover:bg-rose-100 text-rose-900 border-l-4 border-l-rose-600' : 'hover:bg-gray-50/60' }} transition-colors">
+                            <td class="px-4 py-3 text-center {{ $isRejected ? 'text-rose-700 font-bold' : 'text-gray-500 font-medium' }} border-r border-gray-100">{{ $idx + 1 }}</td>
                             <td class="px-5 py-3 border-r border-gray-100">
-                                <p class="font-semibold text-gray-800">{{ $item->item_name }}</p>
+                                <p class="font-semibold {{ $isRejected ? 'text-rose-800' : 'text-gray-800' }}">{{ $item->item_name }}</p>
                                 @if ($isRejected)
-                                    <span class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 border border-rose-200">
+                                    <span class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-2xs">
                                         Ditolak di Cek Kondisi — Tidak masuk gudang
                                     </span>
                                 @endif
@@ -144,7 +145,9 @@
                                     <p class="text-xs text-gray-400 mt-0.5">{{ $item->spesifikasi }}</p>
                                 @endif
                             </td>
+                            @php $itemUnit = ($itemUnits ?? [])[$item->id] ?? $item->unit ?? null; @endphp
                             <td class="px-4 py-3 text-center text-gray-700 font-semibold tabular-nums border-r border-gray-100">{{ (int) $item->qty }}</td>
+                            <td class="px-4 py-3 text-center text-gray-600 text-xs font-medium whitespace-nowrap border-r border-gray-100">{{ $itemUnit ?: '-' }}</td>
                             <td class="px-4 py-3 text-center text-gray-600 whitespace-nowrap border-r border-gray-100">
                                 {{ $tglDatang ? \Carbon\Carbon::parse($tglDatang)->format('d-M-y') : '-' }}
                             </td>
@@ -182,7 +185,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-6 py-10 text-center text-gray-400">Belum ada item pada order ini.</td>
+                            <td colspan="10" class="px-6 py-10 text-center text-gray-400">Belum ada item pada order ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -376,17 +379,31 @@
                 </div>
             </div>
         @elseif ($sudahDiserahterimakan && $order->isInventorySynced())
-            <div class="mb-5 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 print:hidden">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="material-symbols-outlined text-emerald-600 text-[20px]">inventory_2</span>
-                    <p class="text-xs sm:text-sm font-medium text-emerald-800">
-                        Stok barang sudah masuk ke <strong>{{ $syncedWhName }}</strong> pada {{ $order->inventory_synced_at->format('d/m/Y H:i') }}@if ($order->inventorySyncedBy) oleh {{ $order->inventorySyncedBy->full_name }}@endif.
-                    </p>
+            @if ($eligibleInventoryCount === 0)
+                <div class="mb-5 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 print:hidden">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="material-symbols-outlined text-rose-600 text-[20px]">block</span>
+                        <p class="text-xs sm:text-sm font-medium text-rose-800">
+                            Tidak ada barang yang dimasukkan ke database <strong>{{ $syncedWhName }}</strong> karena seluruh item ditolak di Cek Kondisi.
+                        </p>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold whitespace-nowrap shrink-0">
+                        Tidak Masuk Stok
+                    </span>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold whitespace-nowrap shrink-0">
-                    Tersinkron
-                </span>
-            </div>
+            @else
+                <div class="mb-5 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 print:hidden">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="material-symbols-outlined text-emerald-600 text-[20px]">inventory_2</span>
+                        <p class="text-xs sm:text-sm font-medium text-emerald-800">
+                            Stok barang sudah masuk ke <strong>{{ $syncedWhName }}</strong> pada {{ $order->inventory_synced_at->format('d/m/Y H:i') }}@if ($order->inventorySyncedBy) oleh {{ $order->inventorySyncedBy->full_name }}@endif.
+                        </p>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold whitespace-nowrap shrink-0">
+                        Tersinkron
+                    </span>
+                </div>
+            @endif
         @endif
 
         {{-- Action Bar --}}

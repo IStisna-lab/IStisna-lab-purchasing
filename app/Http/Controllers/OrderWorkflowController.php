@@ -980,6 +980,7 @@ class OrderWorkflowController extends Controller
                 'spesifikasi' => ['nullable', 'string', 'max:1000'],
                 'price' => ['required', 'numeric', 'min:0', 'max:999999999999'],
                 'qty' => ['required', 'integer', 'min:1', 'max:100000'],
+                'unit' => ['nullable', 'string', 'max:50'],
                 'inventory_warehouse_id' => ['nullable', 'string', 'max:100'],
             ], [
                 'item_name.required' => 'Nama item wajib diisi.',
@@ -1017,6 +1018,8 @@ class OrderWorkflowController extends Controller
         $spesifikasi = $rawSpec === '' ? null : $rawSpec;
         $price = (float) $validated['price'];
         $qty = (int) $validated['qty'];
+        $rawUnit = trim((string) ($validated['unit'] ?? ''));
+        $unit = $rawUnit === '' ? null : $rawUnit;
         $total = round($price * $qty, 2);
         $warehouseId = trim((string) ($validated['inventory_warehouse_id'] ?? '')) ?: null;
 
@@ -1028,6 +1031,7 @@ class OrderWorkflowController extends Controller
             $spesifikasi,
             $price,
             $qty,
+            $unit,
             $total,
             $warehouseId,
             $user
@@ -1047,6 +1051,7 @@ class OrderWorkflowController extends Controller
                 'price' => $price,
                 'harga_deal' => $price,
                 'qty' => $qty,
+                'unit' => $unit,
                 'original_qty' => $qty,
                 'stok_gudang' => 0,
                 'total' => $total,

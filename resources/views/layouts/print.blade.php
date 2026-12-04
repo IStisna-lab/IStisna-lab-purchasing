@@ -186,7 +186,8 @@
         th, td {
             border: 1px solid #cbd5e1;
             padding: 6px 8px;
-            vertical-align: top;
+            vertical-align: middle;
+            text-align: center !important;
             font-size: 11px;
         }
 
@@ -197,7 +198,6 @@
             text-transform: uppercase;
             font-size: 10px;
             letter-spacing: 0.04em;
-            text-align: left;
         }
 
         .text-center { text-align: center; }

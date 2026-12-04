@@ -13,16 +13,19 @@
             @endif
             <a href="/project" class="sidebar-item sidebar-animate {{ request()->is('project*') ? 'active' : '' }}"><span class="icon-badge bg-teal-400/10"><span class="material-symbols-outlined text-[19px] text-teal-300">workspaces</span></span><span>Project</span></a>
             <div class="sidebar-separator my-3"></div>
-            @if ($authUser?->hasRole('admin'))
+            @if ($authUser?->hasAnyRole(['admin', 'purchase']))
                 <div class="sidebar-animate">
-                    <div class="px-3 mb-3 text-[10px] font-bold tracking-[.16em] uppercase text-slate-500">Administrator</div>
+                    <div class="px-3 mb-3 text-[10px] font-bold tracking-[.16em] uppercase text-slate-500">{{ $authUser?->hasRole('admin') ? 'Administrator' : 'Master Data' }}</div>
                     <button onclick="toggleMasterData()" class="sidebar-item w-full justify-between cursor-pointer">
                         <span class="flex items-center gap-3"><span class="icon-badge bg-yellow-400/10"><span class="material-symbols-outlined text-[19px] text-yellow-300">folder_open</span></span>Master Data</span>
                         <span id="master-chevron" class="material-symbols-outlined text-[18px] text-slate-500 dropdown-chevron">keyboard_arrow_down</span>
                     </button>
-                    <div id="submenu-master" class="sidebar-dropdown-content mt-1 {{ request()->is('user*') || request()->is('custom-items*') ? 'open' : '' }}">
-                        <a href="/user" class="sidebar-sub-item {{ request()->is('user*') ? 'active' : '' }}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-current mr-2.5 align-middle"></span>Data User</a>
-                        <a href="/custom-items" class="sidebar-sub-item {{ request()->is('custom-items*') ? 'active' : '' }}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-current mr-2.5 align-middle"></span>Barang Manual</a>
+                    <div id="submenu-master" class="sidebar-dropdown-content mt-1 {{ request()->is('user*') || request()->is('custom-items*') || request()->is('supplier*') ? 'open' : '' }}">
+                        @if ($authUser?->hasRole('admin'))
+                            <a href="/user" class="sidebar-sub-item {{ request()->is('user*') ? 'active' : '' }}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-current mr-2.5 align-middle"></span>Data User</a>
+                            <a href="/custom-items" class="sidebar-sub-item {{ request()->is('custom-items*') ? 'active' : '' }}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-current mr-2.5 align-middle"></span>Barang Manual</a>
+                        @endif
+                        <a href="/supplier" class="sidebar-sub-item {{ request()->is('supplier*') ? 'active' : '' }}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-current mr-2.5 align-middle"></span>Data Supplier</a>
                     </div>
                 </div>
             @endif

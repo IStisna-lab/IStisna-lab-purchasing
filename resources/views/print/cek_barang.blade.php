@@ -79,7 +79,8 @@
             <tr>
                 <th rowspan="2" class="text-center" style="width: 24px;">No</th>
                 <th rowspan="2">Nama Barang</th>
-                <th rowspan="2" class="text-center nowrap" style="width: 30px;">Qty</th>
+                <th rowspan="2" class="text-center nowrap" style="width: 36px;">Qty</th>
+                <th rowspan="2" class="text-center nowrap" style="width: 52px;">Satuan</th>
                 <th rowspan="2" class="nowrap">Tgl Beli</th>
                 <th rowspan="2">Supplier</th>
                 <th rowspan="2" class="nowrap">Tgl Datang</th>
@@ -128,7 +129,9 @@
                             <div class="muted">{{ $item->spesifikasi }}</div>
                         @endif
                     </td>
+                    @php $itemUnit = ($itemUnits ?? [])[$item->id] ?? $item->unit ?? null; @endphp
                     <td class="text-center nowrap">{{ (int) $item->qty }}</td>
+                    <td class="text-center nowrap">{{ $itemUnit ?: '-' }}</td>
                     <td class="nowrap">
                         {{ $item->tanggal_pembelian ? \Carbon\Carbon::parse($item->tanggal_pembelian)->format('d/m/Y') : '-' }}
                     </td>
@@ -159,15 +162,15 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="12" class="text-center muted">Belum ada item pada order ini.</td>
+                    <td colspan="13" class="text-center muted">Belum ada item pada order ini.</td>
                 </tr>
             @endforelse
         </tbody>
         @if ($order->items->isNotEmpty())
             <tfoot class="cek-tfoot">
                 <tr>
-                    <td colspan="11" class="text-right">Total Harga Real</td>
-                    <td class="text-right nowrap">{{ $hasAnyDeal ? 'Rp ' . number_format($grandTotalDeal, 0, ',', '.') : '-' }}</td>
+                    <td colspan="12" class="text-center">Total Harga Real</td>
+                    <td class="text-center nowrap">{{ $hasAnyDeal ? 'Rp ' . number_format($grandTotalDeal, 0, ',', '.') : '-' }}</td>
                 </tr>
             </tfoot>
         @endif

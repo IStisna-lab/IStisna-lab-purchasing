@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -69,8 +70,16 @@ class EmployeeApiService
             return ['ok' => false, 'unreachable' => false, 'employee' => null];
         }
 
-        $json = $response->json();
-        if (! is_array($json) || ! ($json['status'] ?? false)) {
+        $json = $this->decodeJsonBody($response);
+        if (! is_array($json)) {
+            Log::warning('Employee API returned non-JSON response.', [
+                'status' => $response->status(),
+            ]);
+
+            return ['ok' => false, 'unreachable' => true, 'employee' => null];
+        }
+
+        if (! ($json['status'] ?? false)) {
             return ['ok' => false, 'unreachable' => false, 'employee' => null];
         }
 
@@ -146,6 +155,30 @@ class EmployeeApiService
     }
 
     /**
+     * Parse JSON response body, toleran terhadap PHP warning HTML yang
+     * kadang muncul sebelum payload JSON dari server API eksternal.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function decodeJsonBody(Response $response): ?array
+    {
+        $json = $response->json();
+        if (is_array($json)) {
+            return $json;
+        }
+
+        $body = (string) $response->body();
+        $firstBrace = strpos($body, '{');
+        if ($firstBrace === false) {
+            return null;
+        }
+
+        $decoded = json_decode(substr($body, $firstBrace), true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
      * Ambil daftar seluruh karyawan dari endpoint list (jika EMPLOYEE_API_LIST_URL dikonfigurasi).
      *
      * @return ?array<int, array<string, mixed>>
@@ -190,7 +223,7 @@ class EmployeeApiService
             return null;
         }
 
-        $json = $response->json();
+        $json = $this->decodeJsonBody($response);
         if (! is_array($json) || ! ($json['status'] ?? true)) {
             return null;
         }

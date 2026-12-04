@@ -117,4 +117,41 @@ class ProjectController extends Controller
             'maintenanceSelisih',
         ));
     }
+
+    public function print($name)
+    {
+        $name = urldecode((string) $name);
+        $user = $this->currentUser();
+
+        $orders = Order::query()
+            ->visibleTo($user)
+            ->where('project_type', 'Project')
+            ->where('project_name', $name)
+            ->with(['orderer', 'picApproved', 'items'])
+            ->orderByDesc('id')
+            ->get();
+
+        if ($orders->isEmpty()) {
+            abort(404);
+        }
+
+        $maintenanceOrders = Order::query()
+            ->visibleTo($user)
+            ->where('project_type', Order::PROJECT_TYPE_LINKED)
+            ->where('project_name', $name)
+            ->with(['orderer', 'picApproved', 'items'])
+            ->orderByDesc('id')
+            ->get();
+
+        $projectGrandTotal = (float) $orders->sum(fn ($o) => (float) ($o->grand_total_deal ?? $o->grand_total ?? 0));
+        $maintenanceGrandTotal = (float) $maintenanceOrders->sum(fn ($o) => (float) ($o->grand_total_deal ?? $o->grand_total ?? 0));
+
+        return view('print.project', compact(
+            'name',
+            'orders',
+            'maintenanceOrders',
+            'projectGrandTotal',
+            'maintenanceGrandTotal',
+        ));
+    }
 }

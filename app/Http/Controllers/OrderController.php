@@ -284,9 +284,10 @@ class OrderController extends Controller
             $this->cekRoleBlocksFor($user, $order),
             fn (string $block) => ! $order->hasChecked($block)
         ));
+        $itemUnits = OrderItem::resolveUnitsFor($order->items);
         OrderNotification::markOrderReadForUser($order->id, $user->id);
 
-        return view('orderbarang.cekbarang_form', compact('order', 'cekBlocks', 'editableBlocks'));
+        return view('orderbarang.cekbarang_form', compact('order', 'cekBlocks', 'editableBlocks', 'itemUnits'));
     }
 
     public function printCekBarang($id)
@@ -310,8 +311,9 @@ class OrderController extends Controller
         }
 
         $cekBlocks = Order::CEK_BLOCK_CONFIG;
+        $itemUnits = OrderItem::resolveUnitsFor($order->items);
 
-        return view('print.cek_barang', compact('order', 'cekBlocks'));
+        return view('print.cek_barang', compact('order', 'cekBlocks', 'itemUnits'));
     }
 
     public function saveCekBarang(Request $request, $id)
@@ -608,7 +610,9 @@ class OrderController extends Controller
             return redirect('/order')->with('error', 'Akses ditolak: Anda tidak memiliki akses ke order ini.');
         }
 
-        return view('print.order', compact('order'));
+        $itemUnits = OrderItem::resolveUnitsFor($order->items);
+
+        return view('print.order', compact('order', 'itemUnits'));
     }
 
     public function store(StoreOrderRequest $request)
@@ -665,6 +669,7 @@ class OrderController extends Controller
                         'spesifikasi' => $item['spesifikasi'] ?? null,
                         'price' => (float) $item['price'],
                         'qty' => (int) $item['qty'],
+                        'unit' => $item['unit'] ?? null,
                         'total' => (float) $item['total'],
                     ]);
                 }
@@ -866,6 +871,9 @@ class OrderController extends Controller
                             'price' => $newPrice,
                             'harga_deal' => $hargaDeal ?? $matchedItem->harga_deal,
                             'qty' => $newQty,
+                            'unit' => ! empty($item['_has_unit'])
+                                ? $item['unit']
+                                : $matchedItem->unit,
                             'total' => $newTotal,
                             'total_deal' => $totalDeal ?? ($matchedItem->harga_deal !== null ? (float) $matchedItem->harga_deal * $newQty : null),
                         ]);
@@ -900,6 +908,7 @@ class OrderController extends Controller
                             'price' => (float) $item['price'],
                             'harga_deal' => $hargaDeal,
                             'qty' => (int) $item['qty'],
+                            'unit' => $item['unit'] ?? null,
                             'total' => (float) $item['total'],
                             'total_deal' => $totalDeal,
                         ]);
@@ -1216,6 +1225,9 @@ class OrderController extends Controller
             $wh = isset($item['inventory_warehouse_id']) ? mb_strtolower(trim((string) $item['inventory_warehouse_id'])) : '';
             $item['_has_inventory_warehouse_id'] = array_key_exists('inventory_warehouse_id', $item);
             $item['inventory_warehouse_id'] = $wh !== '' ? Str::limit($wh, 50, '') : null;
+            $rawUnit = isset($item['unit']) ? trim((string) $item['unit']) : '';
+            $item['_has_unit'] = array_key_exists('unit', $item);
+            $item['unit'] = $rawUnit !== '' ? Str::limit($rawUnit, 50, '') : null;
             $item['id'] = isset($item['id']) && is_numeric($item['id']) ? (int) $item['id'] : null;
             // Harga deal hanya diisi via rute Purchasing, bukan lewat form order.
             unset($item['harga_deal']);

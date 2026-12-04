@@ -23,7 +23,7 @@ export function syncSidebarActive() {
         }
     });
 
-    const onMasterPage = path.startsWith('/user') || path.startsWith('/custom-items');
+    const onMasterPage = path.startsWith('/user') || path.startsWith('/custom-items') || path.startsWith('/supplier');
     const submenu = document.getElementById('submenu-master');
     const chevron = document.getElementById('master-chevron');
     if (submenu) submenu.classList.toggle('open', onMasterPage);

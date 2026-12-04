@@ -108,6 +108,7 @@ class SerahTerimaController extends Controller
         $inventoryEnabled = $inventory->enabled();
         $inventoryCategories = $inventory->categories();
         $newInventoryItems = $inventoryEnabled ? $inventory->newItemsForSync($order) : [];
+        $itemUnits = \App\Models\OrderItem::resolveUnitsFor($order->items, $inventory);
 
         return view('orderbarang.serahterima_form', compact(
             'order',
@@ -119,6 +120,7 @@ class SerahTerimaController extends Controller
             'inventoryEnabled',
             'inventoryCategories',
             'newInventoryItems',
+            'itemUnits',
         ));
     }
 
@@ -143,8 +145,9 @@ class SerahTerimaController extends Controller
         }
 
         $warehouses = $inventory->warehouses();
+        $itemUnits = \App\Models\OrderItem::resolveUnitsFor($order->items, $inventory);
 
-        return view('print.serah_terima', compact('order', 'warehouses'));
+        return view('print.serah_terima', compact('order', 'warehouses', 'itemUnits'));
     }
 
     public function konfirmasi(Request $request, $id, InventoryStockService $inventory)
