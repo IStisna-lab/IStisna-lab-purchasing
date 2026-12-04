@@ -188,7 +188,7 @@ FEATURE_GUDANG_EDIT_ITEM=false
 
 ---
 
-## Panduan Deploy ke Server Client (Production)
+## Deploy
 
 ### 1. Konfigurasi `.env` Production
 Salin `.env.example` menjadi `.env`, lalu sesuaikan bagian berikut:
